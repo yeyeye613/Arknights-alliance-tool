@@ -29,7 +29,10 @@ function sortNames(names) {
 async function appendCodebook(rel, incomingNames, label) {
   const current = await readJson(rel, []);
   const known = new Set(current);
-  const added = sortNames(incomingNames).filter((name) => !known.has(name));
+  // 同名干员在多个版本里都会出现，入参先去重，否则会占掉两个下标
+  const added = sortNames([...new Set(incomingNames)]).filter(
+    (name) => !known.has(name),
+  );
   const next = [...current, ...added];
 
   await writeFile(
@@ -44,21 +47,34 @@ async function appendCodebook(rel, incomingNames, label) {
   );
 }
 
-const [mengyue, guicheng, selfOp, equipments] = await Promise.all([
-  readJson("src/data/operators.mengyue.json", {}),
-  readJson("src/data/operators.guicheng.json", {}),
-  readJson("src/data/selfOperators.json", {}),
-  readJson("src/data/equipment.guicheng.json", {}),
-]);
+const [mengyueUp, mengyue, guicheng, selfPool, equipMengyueUp, equipMengyue, equipGuicheng] =
+  await Promise.all([
+    readJson("src/data/operators.mengyue-up.json", {}),
+    readJson("src/data/operators.mengyue.json", {}),
+    readJson("src/data/operators.guicheng.json", {}),
+    readJson("src/data/selfOperatorPool.json", {}),
+    readJson("src/data/equipment.mengyue-up.json", {}),
+    readJson("src/data/equipment.mengyue.json", {}),
+    readJson("src/data/equipment.guicheng.json", {}),
+  ]);
 
 await appendCodebook(
   "src/data/opCodebook.json",
-  [...Object.keys(mengyue), ...Object.keys(guicheng), ...Object.keys(selfOp)],
+  [
+    ...Object.keys(mengyueUp),
+    ...Object.keys(mengyue),
+    ...Object.keys(guicheng),
+    ...Object.keys(selfPool),
+  ],
   "干员码表",
 );
 
 await appendCodebook(
   "src/data/equipCodebook.json",
-  Object.keys(equipments),
+  [
+    ...Object.keys(equipMengyueUp),
+    ...Object.keys(equipMengyue),
+    ...Object.keys(equipGuicheng),
+  ],
   "装备码表",
 );
