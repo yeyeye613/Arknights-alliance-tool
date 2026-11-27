@@ -106,6 +106,16 @@ describe("v3 分享码快照", () => {
     expect(imported.version).toBe("guicheng");
   });
 
+  it("盟约上半的编队码带上第三个版本字节并能解回", () => {
+    const data = { name: "上半队", team: [{ name: "银灰" }, { name: "艾雅法拉" }] };
+    const code = encodeTeam(data, "mengyue-up");
+    const parsed = parseCode(code);
+
+    // 追加在末尾，前两个版本的字节值不受影响
+    expect(parsed.g).toBe("mengyue-up");
+    expect(parsed.ops).toEqual(["银灰", "艾雅法拉"]);
+  });
+
   it("带装备的快照串保留装备且不带多余字段", () => {
     const parsed = parseCode(FIXTURES.withEquipment.code);
     // 含装备的码里，没有装备的干员解出来是空数组（线格式统一，还原时会被剥掉）
