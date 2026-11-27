@@ -90,7 +90,7 @@ flowchart TB
 
 ### 依赖规则
 
-1. **视图层不碰数据文件**。组件通过 `useGameVersion()` 拿到当前版本的 `covenants` / `operators`，或调用 `data/versions.js` 的解析函数；不 `import` 任何 `*.json`。已知例外只有 `features/roster/components/SelfOperatorDialog.vue` 直接读 `selfOperators.json`（自选池候选列表），待收敛到访问器。
+1. **视图层不碰数据文件**。组件通过 `useGameVersion()` 拿到当前版本的 `covenants` / `operators`，或调用 `data/versions.js` 的解析函数；不 `import` 任何 `*.json`。自选干员的候选名单也走 `getSelfOperatorCandidates()`，弹窗自己不再读数据文件。
 2. **视图层与 composable 都不碰 `localStorage`**。持久化统一走 `src/infrastructure/storage`：composable 调仓储（`teamsRepository` / `preferencesRepository`），仓储调 `localStore`，键名只出现在 `keys.ts`。P3 之后 `src` 内除 `infrastructure/` 只剩 `tests/` 还会出现这个词。
 3. **领域层不碰 DOM**。`useTraitTooltip` / `useCovenantTooltip` 持有的是浮层的坐标与内容状态，真正挂载由组件 `teleport` 到 `body` 完成。
 4. **每个 feature 的 `domain/` 是纯函数区**。统计、筛选、Ban、上限、装备规则、分享码映射都在这里，不 `import vue`、不读写 `localStorage`、不调 `alert`。P5 之后 `src/domain/` 已不存在，领域文件全部在 `src/features/*/domain/`；`src/tests/domainBoundaries.spec.js` 递归扫描目录名 `domain` 后读源码校验。

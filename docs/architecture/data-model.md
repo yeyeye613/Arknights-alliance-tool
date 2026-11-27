@@ -22,22 +22,26 @@ erDiagram
 
 | 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `id` | `string` | 是 | 版本标识，同时是存储值与分享码版本字节的依据：`mengyue` / `guicheng` |
+| `id` | `string` | 是 | 版本标识，同时是存储值与分享码版本字节的依据：`mengyue-up` / `mengyue` / `guicheng` |
 | `label` | `string` | 是 | 完整名称，用于按钮与提示：`卫戍协议·规程` |
 | `shortLabel` | `string` | 是 | 短名，用于 `document.title`：`规程` |
 | `badge` | `string` | 否 | 按钮角标，如 `NEW` |
 | `desc` | `string` | 是 | 副标题文案，说明赛季与特色 |
 | `source` | `string` | 是 | 数据来源链接（PRTS） |
-| `selfOperatorStrategy` | `"direct" \| "faction"` | 是 | 自选干员盟约推断策略，见下文 |
 | `banStrategy` | `"covenant" \| "faction"` | 否 | Ban 命中策略，缺省按 `covenant` |
 | `covenants` | `Record<string, Covenant>` | 是 | 该版本盟约表，键为盟约名 |
 | `operators` | `Record<string, Operator>` | 是 | 该版本干员表，键为干员名 |
-| `equipments` | `Record<string, Equipment>` | 是 | 该版本装备表；盟约版为空对象 `{}` |
+| `equipments` | `Record<string, Equipment>` | 是 | 该版本装备表（上半 43 / 下半 56 / 规程 70） |
 
-`selfOperatorStrategy` 的差异：
+三个版本对应三个赛季，干员池、盟约表与装备表都不通用：
 
-- `direct`（盟约版）：直接采用 `selfOperators.json` 里登记的核心盟约
-- `faction`（规程版）：用登记盟约去交集当前版本核心盟约；结果为空时归为 `协防干员`
+| id | 活动 | 干员 | 盟约（核心） | 装备 |
+| --- | --- | --- | --- | --- |
+| `mengyue-up` | 卫戍协议：盟约 | 96 | 18（6） | 43 |
+| `mengyue` | 卫戍协议：盟约 下半 | 115 | 23（8） | 56 |
+| `guicheng` | 卫戍协议·规程 | 143 | 26（10） | 70 |
+
+`mengyue` 同时是默认版本：历史存档与分享码都按它解释，改名会让这些数据指向错的赛季。
 
 `banStrategy` 的差异：
 
@@ -149,13 +153,25 @@ erDiagram
 
 `combo` 与 `parts` 是同一关系的两侧：原料件写 `combo: 成品名`，成品件写 `parts: [原料…]`。运行时只用 `parts` 做「是否凑齐」判定。
 
-### 5. 自选干员（`selfOperators.json`）
+### 5. 自选干员候选池（`selfOperatorPool.json`）
 
 ```json
-{ "陈": { "tier": "", "covenants": ["炎"], "traits": [] } }
+{
+  "陈": { "covenants": { "mengyue-up": ["炎"], "mengyue": ["炎"], "guicheng": ["炎"] } },
+  "预备干员-近卫": {
+    "tier": "Ⅴ",
+    "proto4": true,
+    "covenants": { "mengyue-up": ["协防干员"], "mengyue": ["协防干员"], "guicheng": ["协防干员"] }
+  }
+}
 ```
 
-结构与 `operators*.json` 的条目**完全一致**，但它是**跨版本的补丁层**：这些干员不在任一版本的干员池里，出战时通过 `isSelfOperator: true` 标记，盟约与阶数按当前版本的 `selfOperatorStrategy` 推断。五阶、六阶各最多选 2 名（由 `features/roster/components/SelfOperatorDialog.vue` 约束）。
+全体六星（含九名六星原型）加六名四星原型，共 157 条，由 gamedata 生成。两条规则：
+
+- 候选 = 本池 − 当前版本预设干员，因此同一份池子在上半 / 下半 / 规程分别有 111 / 98 / 81 名可选。
+- `covenants` 按版本预先算好：干员的 `nationId` / `groupId` / `teamId` 命中某核心盟约的主势力即归该盟约，都不命中则为 `协防干员`。因此同一干员可能在上半是「拉特兰」、在规程是「协防干员」。
+
+`tier` 只有四星原型写死为 `Ⅴ`（规则限定），其余由玩家在 Ⅴ / Ⅵ 之间选。五阶、六阶各最多带入 2 名，名单按版本分表存放。
 
 ### 6. 码表（`opCodebook.json` / `equipCodebook.json`）
 
@@ -163,7 +179,7 @@ erDiagram
 ["隐现", "角峰", "惊蛰", "..."]
 ```
 
-纯字符串数组。**下标即协议码值**，因此只允许末尾追加（`npm run codebook` 负责这件事）。当前 200 条干员名、70 条装备名，覆盖两版本与自选干员的全部名字。
+纯字符串数组。**下标即协议码值**，因此只允许末尾追加（`npm run codebook` 负责这件事）。当前 271 条干员名、90 条装备名，覆盖三个版本与自选候选池的全部名字。
 
 ---
 

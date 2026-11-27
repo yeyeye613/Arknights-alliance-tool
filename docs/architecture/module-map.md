@@ -113,11 +113,11 @@ game-version → equipment → covenants → roster → formation → library
 | `components/PoolFilters.vue` | 筛选面板：搜索、折叠、视图切换、阶数、两行盟约、特质、已选摘要 | props: `filters` `banned` `core/additionalCovenants` `traitType/TriggerOptions` `activeFilters` `collapsed` `viewMode`；emits: `set-filter` `toggle-cov` `update:collapsed` `update:viewMode` `clear-filter` `clear-all` `add-self-operator` `hover*` | 状态在 `usePoolFilters`，这里只渲染 |
 | `components/CovenantFilterRow.vue` | 一行盟约按钮（图标 / 文字两形态），`.chip` / `.cov-icon` 类名与层级不变 | props: `label` `names` `selected` `banned` `viewMode` `hint`；emits: `toggle` `hover` `hover-move` `hover-leave` | 三态判定不在组件内 |
 | `components/OperatorCard.vue` | 干员卡片的**唯一定义**（宽 75px）：头像兜底、名字、阶数角标、自选标、`op-missing` / `drop-ready` / `drag-over` 状态样式 | props: `op` `tier` `pickOn`(`root`/`image`/`none`) `missing` `dropReady` `dragOver`；emits: `pick`；默认插槽给编队塞删除按钮与装备角标 | 不认识队伍、装备与浮层 |
-| `components/SelfOperatorDialog.vue` | 自选（甄选）干员：从 `data/selfOperators.json` 选人，五阶 / 六阶各限 2 名（原 `AddOpPanel`） | props: `show` `selectedOperators`；emits: `close` `confirm` | `useGameVersion`、`BaseModal` |
+| `components/SelfOperatorDialog.vue` | 自选（甄选）干员：候选来自 `getSelfOperatorCandidates`（本版预设以外），卡片标出本版盟约，五阶 / 六阶各限 2 名，被 Ban 盟约的置灰 | props: `show` `selectedOperators` `banned`；emits: `close` `confirm` `notify` | `useGameVersion`、`data/versions.js`、`BaseModal` |
 | `components/TraitTooltip.vue` | 干员特质浮层 | `teleport` 到 `body` 避免被 `overflow: auto` 裁剪；内容来自 `useTraitTooltip` 单例 | `useTraitTooltip` |
 | `components/filter-controls.css` | 筛选控件共享样式（两个组件用 `<style scoped src>` 引入） | — | — |
 | `composables/usePoolFilters.js` | 6 个筛选维度 + Ban 列表 + 折叠 / 视图偏好 + 已选摘要 + 切版本清理 | `preferencesRepository`、`domain/filterOperators` | `filters` `banned` `collapsed` `viewMode` `activeFilterList` `banState` `setFilter` `toggleCov` `clearAllFilters` |
-| `composables/useSelfOperators.js` | 自选干员：读取时按 `selfOperators.json` + Ⅴ/Ⅵ 阶重算，变更落盘 | `preferencesRepository` | `selfOperators` |
+| `composables/useSelfOperators.js` | 自选干员：按当前版本取候选、读该版本名单并校验（候选资格 / 阶数 / 每阶 2 名），变更落盘到按版本分表的键 | `preferencesRepository`、`data/versions.js` | `selfOperators` `maxPerTier` |
 | `composables/useTraitTooltip.js` | 特质浮层单例：用 `createTooltip` 实例化，只描述「特质浮层装什么」 | `shared/composables/useTooltip` | `showTraitTooltip` `moveTraitTooltip` `hideTraitTooltip` `useTraitTooltipState` |
 | `domain/filterOperators.ts` | 六维筛选 + Ban 判定（faction / covenant 两套策略）+ 特质选项收集 | `entities/operator` `entities/version` | `filterOperators` `isBannedByCovenants` `resolveTier` `collectTraitOptions` `EMPTY_POOL_FILTER` |
 
@@ -228,14 +228,18 @@ game-version → equipment → covenants → roster → formation → library
 | --- | --- | --- |
 | `versions.js` | 版本注册表与干员解析：版本元信息、默认版本、分组过滤、盟约解析（含自选干员策略与装备加成）、阶数 / 特质解析、跨版本查找。**开 `@ts-check`**，注册表字段写错会在类型检查阶段报错 | `GAME_VERSIONS` `DEFAULT_VERSION_ID` `CORE_GROUP` `ADDITIONAL_GROUP` `getGameVersion` `isValidVersionId` `getCovenantsByGroup` `getOperatorCovenants` `getEffectiveOperatorCovenants` `getOperatorTier` `getOperatorTraits` `findOperatorEverywhere` |
 | `equipment.js` | 只做装备**数据访问**：池访问、排序列表；规则已全部在 `features/equipment/domain/equipRules.ts`，本文件不再 re-export | `TIER_LABELS` `getEquipmentList` |
-| `covenants.mengyue.json` | 盟约版盟约数据：23 个（核心 8 / 附加 15） | 默认导出对象，键为盟约名 |
-| `operators.mengyue.json` | 盟约版干员：113 名 | 同上，键为干员名 |
-| `covenants.guicheng.json` | 规程版盟约：26 个（核心 10 / 附加 16） | — |
-| `operators.guicheng.json` | 规程版干员：143 名（与盟约版重叠 67 名） | — |
-| `equipment.guicheng.json` | 规程版装备：70 件，其中 19 件带 `morph`、5 件带 `parts` | — |
-| `selfOperators.json` | 自选干员配置：27 条，含阶数、盟约、特质 | — |
-| `opCodebook.json` | 干员码表：200 条，覆盖两版本 + 自选的全部名字 | 数组，下标即码值 |
-| `equipCodebook.json` | 装备码表：70 条 | 同上 |
+| `covenants.mengyue-up.json` | 盟约上半：18 个（核心 6 / 附加 12） | 默认导出对象，键为盟约名 |
+| `operators.mengyue-up.json` | 盟约上半干员：96 名 | 同上，键为干员名 |
+| `equipment.mengyue-up.json` | 盟约上半装备：43 件 | — |
+| `covenants.mengyue.json` | 盟约下半：23 个（核心 8 / 附加 15） | — |
+| `operators.mengyue.json` | 盟约下半干员：115 名 | — |
+| `equipment.mengyue.json` | 盟约下半装备：56 件 | — |
+| `covenants.guicheng.json` | 规程盟约：26 个（核心 10 / 附加 16） | — |
+| `operators.guicheng.json` | 规程干员：143 名 | — |
+| `equipment.guicheng.json` | 规程装备：70 件，其中 19 件带 `morph`、5 件带 `parts` | — |
+| `selfOperatorPool.json` | 自选候选池：157 条（六星 + 九名六星原型 + 六名四星原型），每条按版本存好盟约 | — |
+| `opCodebook.json` | 干员码表：271 条，覆盖三版本 + 候选池的全部名字 | 数组，下标即码值 |
+| `equipCodebook.json` | 装备码表：90 条 | 同上 |
 
 数据结构与字段语义见 [data-model.md](data-model.md)。
 
@@ -261,7 +265,7 @@ game-version → equipment → covenants → roster → formation → library
 
 | 路径 | 作用 |
 | --- | --- |
-| `scripts/gen-codebook.mjs` | 扫 `operators.mengyue.json` / `operators.guicheng.json` / `selfOperators.json` / `equipment.guicheng.json`，**仅在末尾追加**新名字到码表，输出追加明细 |
+| `scripts/gen-codebook.mjs` | 扫三版干员数据、自选候选池与三版装备数据，入参先去重，**仅在末尾追加**新名字到码表，输出追加明细 |
 | `src/tests/app.smoke.spec.js` | 整体渲染与版本切换冒烟 |
 | `src/tests/shareCompat.spec.js` | v3 四条快照 + v1/v2 历史码 + 非法输入 |
 | `src/tests/storageCompat.spec.js` | 旧存档逐字读回、`expanded` 重置与剥离、键名不变、损坏回退 |
