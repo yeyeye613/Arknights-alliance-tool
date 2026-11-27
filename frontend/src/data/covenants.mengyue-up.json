@@ -1,0 +1,311 @@
+{
+    "炎": {
+        "name": "炎",
+        "group": "core",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【炎】干员攻击力+(23+0.9×层数)%"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场6名不同【炎】干员",
+                "description": "战斗开始时召唤可自主行动的“炎佑”（其攻击力和生命值为【炎】干员攻击力和生命值总和的30%）；“炎佑”攻击附带伤害20%的灼燃损伤，周围敌人受到20%的元素脆弱，周期性使用“祛恶之焰”"
+            }
+        ]
+    },
+    "萨尔贡": {
+        "name": "萨尔贡",
+        "group": "core",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【萨尔贡】干员开启技能时，所有【萨尔贡】干员攻击速度+12（至多+300），持续(5+0.22×层数)秒（每层持续时间独立计算）"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场6不同【萨尔贡】干员",
+                "description": "开启技能还会使所有【萨尔贡】干员攻击力+12%（至多+300%）"
+            }
+        ]
+    },
+    "维多利亚": {
+        "name": "维多利亚",
+        "group": "core",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "携带装备的【维多利亚】干员造成的伤害提升至(120+0.8×层数)%"
+            },
+            {
+                "type": "层数效果",
+                "condition": "每叠加25层",
+                "description": "获得1件随机效果的维式重锤"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场6名不同【维多利亚】干员",
+                "description": "所有携带装备的【维多利亚】干员攻击力+80%"
+            }
+        ]
+    },
+    "谢拉格": {
+        "name": "谢拉格",
+        "group": "core",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【谢拉格】干员造成的伤害提升至130%，对寒冷、冻结敌人额外提升至(135+1×层数)%"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场6名不同【谢拉格】干员",
+                "description": "战场上每25秒过一阵寒风使场上的敌人寒冷(20+0.1×层数)秒"
+            }
+        ]
+    },
+    "拉特兰": {
+        "name": "拉特兰",
+        "group": "core",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【拉特兰】干员开启技能获得的弹药量+(5+1.5×层数)%（会取整）"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场6名不同【拉特兰】干员",
+                "description": "【拉特兰】干员每消耗1发弹药，所有【拉特兰】干员攻击力+4%，至多+180%"
+            }
+        ]
+    },
+    "阿戈尔": {
+        "name": "阿戈尔",
+        "group": "core",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【阿戈尔】干员生命值+(35+1×层数)%"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场5名不同【阿戈尔】干员",
+                "description": "前2名【阿戈尔】干员首次被击倒时立刻复活"
+            },
+            {
+                "type": "特殊机制",
+                "description": "标记按付与顺序触发【吞噬】效果，目标首次被击倒后解除自身被付与但还未触发的【吞噬】效果"
+            },
+            {
+                "type": "特殊机制",
+                "description": "【吞噬】的物理流失来源为被付与目标自身；单位被【吞噬】击杀时，击杀来源始终为对应标记的付与来源"
+            },
+            {
+                "type": "特殊机制",
+                "description": "“复活”的实现方式为：受益者因移动之外的原因退场时下次部署的再部署时间和费用归零"
+            }
+        ]
+    },
+    "投资人": {
+        "name": "投资人",
+        "group": "additional",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "干员的“获得时”类特质每次触发2次"
+            },
+            {
+                "type": "层数效果",
+                "condition": "达到70层",
+                "description": "“获得时”类特质每次触发3次（整备区的【投资人】干员也可用于激活盟约）"
+            }
+        ]
+    },
+    "调和": {
+        "name": "调和",
+        "group": "additional",
+        "activateCount": 1,
+        "effects": [
+            {
+                "type": "特殊机制",
+                "description": "【调和】可以使场上核心盟约（【炎】【萨尔贡】【维多利亚】【谢拉格】【拉特兰】【阿戈尔】）的激活人数+1，【调和】干员享受以上激活盟约的效果"
+            }
+        ]
+    },
+    "远见": {
+        "name": "远见",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "层数效果",
+                "condition": "每叠加10层",
+                "description": "获得2资金"
+            },
+            {
+                "type": "层数效果",
+                "condition": "首次达到100层",
+                "description": "调度中心内所有干员的购买价格永久减少1资金（整备区的【远见】干员也可用于激活盟约）"
+            }
+        ]
+    },
+    "精准": {
+        "name": "精准",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "高台干员攻击力+(10+1.2×层数)%"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场3名不同【精准】干员",
+                "description": "高台干员攻击无视30%防御力和法术抗性，且攻击使目标失去特殊能力2秒"
+            }
+        ]
+    },
+    "坚守": {
+        "name": "坚守",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "所有干员生命值+(30+1.25×层数)%"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场3名不同【坚守】干员",
+                "description": "场上非【坚守】干员受到伤害时，所受伤害的40%由所有【坚守】干员平均承担"
+            }
+        ]
+    },
+    "突袭": {
+        "name": "突袭",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【突袭】干员技能就绪时，若范围内没有敌人，则立即再部署至一名地面敌人周围并释放技能，技能期间攻击力和生命值+(10+1×层数)%"
+            },
+            {
+                "type": "叠加效果",
+                "condition": "激活时",
+                "description": "所有干员的部署费用-50%"
+            }
+        ]
+    },
+    "奇迹": {
+        "name": "奇迹",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "刷新调度中心时，有(25+0.3×层数)%概率使下次刷新不消耗资金"
+            },
+            {
+                "type": "层数效果",
+                "condition": "每叠加50层",
+                "description": "获得10资金（整备区的【奇迹】干员也可用于激活盟约）"
+            }
+        ]
+    },
+    "不屈": {
+        "name": "不屈",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "地面干员被击倒、撤退、切换<替身>与<本体>时，有(18+0.4×层数)%概率立即重新部署"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场3名不同【不屈】干员",
+                "description": "地面干员被击倒时使场上所有干员技力+5"
+            },
+            {
+                "type": "特殊机制",
+                "description": "“立刻重新部署”的实现方式为：受益者退场时下次部署的再部署时间和费用归零"
+            },
+            {
+                "type": "特殊机制",
+                "description": "持有“复活”效果时，即使触发了不屈的“重新部署”效果，也还是会消耗一次“复活”次数"
+            }
+        ]
+    },
+    "迅捷": {
+        "name": "迅捷",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【迅捷】干员技能结束时有(20+0.35×层数)%概率立刻回复10点技力"
+            },
+            {
+                "type": "层数效果",
+                "condition": "达到40层",
+                "description": "所有干员技能结束时有等概率额外回复15点技力"
+            }
+        ]
+    },
+    "助力": {
+        "name": "助力",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "所有干员防御力+(15+1.2×层数)%，再部署时间-30%"
+            },
+            {
+                "type": "周期效果",
+                "trigger": "休整期结束时",
+                "description": "使当前所有已激活盟约层数+2"
+            },
+            {
+                "type": "在场效果",
+                "condition": "在场3名不同【助力】干员",
+                "description": "改为层数+4"
+            }
+        ]
+    },
+    "灵巧": {
+        "name": "灵巧",
+        "group": "additional",
+        "activateCount": 2,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "【灵巧】干员及周围8格干员攻击速度+(10+1×层数)"
+            },
+            {
+                "type": "层数效果",
+                "condition": "达到20层",
+                "description": "每个休整期首次主动刷新的装备购买价格降低为1"
+            }
+        ]
+    },
+    "协防干员": {
+        "name": "协防干员",
+        "group": "additional",
+        "activateCount": 3,
+        "effects": [
+            {
+                "type": "基础效果",
+                "description": "所有干员受到的物理和法术伤害-20%，造成伤害提升至120%，若为精锐状态则改为造成伤害提升至140%"
+            }
+        ]
+    }
+}
