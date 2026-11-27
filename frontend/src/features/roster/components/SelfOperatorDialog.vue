@@ -7,14 +7,18 @@
   >
     <div class="self-op-panel">
       <p class="desc">
-        点击干员可在未选择、五阶、六阶之间切换。五阶和六阶分别最多选择
-        {{ MAX_SELF_PER_TIER }} 名。
+        点击干员可在未选择、五阶、六阶之间切换，再点一次取消。五阶和六阶分别最多选择
+        {{ maxPerTier }} 名，也可以一个都不选。
+      </p>
+      <p class="desc version-desc">
+        当前为「{{ currentVersion.label }}」：候选为本版预设干员以外的全部六星与六星原型，
+        五阶另有六名四星原型。所属势力命中某核心盟约的归入该盟约，否则为【协防干员】。
       </p>
       <p
-        v-if="currentVersion.selfOperatorStrategy === 'faction'"
+        v-if="bannedCovenants.length > 0"
         class="desc version-desc"
       >
-        当前为「{{ currentVersion.label }}」：自选干员按阵营匹配该版本的核心盟约，匹配不到时归为【协防干员】。
+        已 Ban 的盟约：{{ bannedCovenants.join("、") }}。所属盟约全部被 Ban 的干员不能选入。
       </p>
 
       <div class="toolbar">
@@ -25,8 +29,8 @@
           placeholder="搜索自选干员名称..."
         />
         <div class="toolbar-actions">
-          <span class="count-tag">五阶 {{ selectedTierFive.length }}/{{ MAX_SELF_PER_TIER }}</span>
-          <span class="count-tag">六阶 {{ selectedTierSix.length }}/{{ MAX_SELF_PER_TIER }}</span>
+          <span class="count-tag">五阶 {{ selectedTierFive.length }}/{{ maxPerTier }}</span>
+          <span class="count-tag">六阶 {{ selectedTierSix.length }}/{{ maxPerTier }}</span>
           <button
             type="button"
             class="clear-btn"
@@ -46,9 +50,11 @@
         </div>
       </div>
 
+      <p class="hint">候选 {{ candidateNames.length }} 名</p>
+
       <div class="operator-grid">
         <button
-          v-for="name in filteredOperatorNames"
+          v-for="name in filteredCandidateNames"
           :key="name"
           type="button"
           class="operator-card"
@@ -56,14 +62,19 @@
             active: getSelectedTier(name),
             'tier-five': getSelectedTier(name) === 'Ⅴ',
             'tier-six': getSelectedTier(name) === 'Ⅵ',
+            disabled: isBlocked(name),
           }"
+          :disabled="isBlocked(name)"
+          :title="isBlocked(name) ? `所属盟约【${covenantOf(name).join('】【')}】已禁用` : covenantOf(name).join(' / ')"
           @click="toggleSelection(name)"
         >
           <img
             :src="getAvatarUrl(name)"
             :alt="name"
+            @error="handleImgError"
           />
           <span>{{ name }}</span>
+          <span class="covenant-tag">{{ covenantOf(name).join(" / ") }}</span>
           <span
             v-if="getSelectedTier(name)"
             class="selected-tier-tag"
@@ -96,10 +107,14 @@
   import { computed, ref, watch } from "vue";
 
   import BaseModal from "@/shared/components/BaseModal.vue";
-  import selfOpConfig from "@/data/selfOperators.json";
   import { createOperatorInstance } from "@/entities/operator";
   import { useGameVersion } from "@/features/game-version";
-  import { getAvatarUrl } from "@/shared/lib/assets.js";
+  import {
+    getOperatorCovenants,
+    getOperatorTier,
+    getSelfOperatorCandidates,
+  } from "@/data/versions.js";
+  import { getAvatarUrl, handleImgError } from "@/shared/lib/assets.js";
 
   const { currentVersion } = useGameVersion();
 
@@ -109,20 +124,28 @@
       type: Array,
       default: () => [],
     },
+    /** 已 Ban 的盟约名，用于置灰不可选 */
+    banned: {
+      type: Array,
+      default: () => [],
+    },
   });
 
   const emit = defineEmits(["close", "confirm", "notify"]);
 
-  /** 每个阶数最多可选的干员数（规则值只在这里定义，文案与计数都用它插值） */
-  const MAX_SELF_PER_TIER = 2;
+  /** 每个阶数最多可选的干员数，文案与计数都用它插值 */
+  const maxPerTier = 2;
 
-  const operatorNames = computed(() => Object.keys(selfOpConfig).sort());
+  const candidateNames = computed(() =>
+    getSelfOperatorCandidates(currentVersion.value),
+  );
+  const bannedCovenants = computed(() => props.banned || []);
   const selectedTierFive = ref([]);
   const selectedTierSix = ref([]);
   const searchQuery = ref("");
 
-  const filteredOperatorNames = computed(() =>
-    operatorNames.value.filter((name) => name.includes(searchQuery.value)),
+  const filteredCandidateNames = computed(() =>
+    candidateNames.value.filter((name) => name.includes(searchQuery.value)),
   );
 
   const syncSelections = () => {
@@ -146,6 +169,18 @@
     { immediate: true },
   );
 
+  /** 该干员在当前版本的盟约（自选按势力派生，可能只有「协防干员」） */
+  const covenantOf = (name) => {
+    const list = getOperatorCovenants(name, currentVersion.value);
+    return list.length > 0 ? list : ["协防干员"];
+  };
+
+  /** 所属盟约全部被 Ban 时不可选（规程明确写了这条限制） */
+  const isBlocked = (name) => {
+    if (bannedCovenants.value.length === 0) return false;
+    return covenantOf(name).every((cov) => bannedCovenants.value.includes(cov));
+  };
+
   const getSelectedTier = (name) => {
     if (selectedTierFive.value.includes(name)) {
       return "Ⅴ";
@@ -156,12 +191,21 @@
     return "";
   };
 
+  /** 四星原型只能放 Ⅴ 阶，不参与 Ⅵ 阶循环 */
+  const canUseTierSix = (name) =>
+    getOperatorTier(name, currentVersion.value) !== "Ⅴ";
+
   const toggleSelection = (name) => {
+    if (isBlocked(name)) {
+      emit("notify", `${name} 的所属盟约已被禁用，不能选入`);
+      return;
+    }
+
     const currentTier = getSelectedTier(name);
 
     if (currentTier === "") {
-      if (selectedTierFive.value.length >= MAX_SELF_PER_TIER) {
-        emit("notify", `五阶自选干员最多只能选择 ${MAX_SELF_PER_TIER} 名`);
+      if (selectedTierFive.value.length >= maxPerTier) {
+        emit("notify", `五阶自选干员最多只能选择 ${maxPerTier} 名`);
         return;
       }
       selectedTierFive.value.push(name);
@@ -169,8 +213,14 @@
     }
 
     if (currentTier === "Ⅴ") {
-      if (selectedTierSix.value.length >= MAX_SELF_PER_TIER) {
-        emit("notify", `六阶自选干员最多只能选择 ${MAX_SELF_PER_TIER} 名`);
+      if (!canUseTierSix(name)) {
+        selectedTierFive.value = selectedTierFive.value.filter(
+          (item) => item !== name,
+        );
+        return;
+      }
+      if (selectedTierSix.value.length >= maxPerTier) {
+        emit("notify", `六阶自选干员最多只能选择 ${maxPerTier} 名`);
         return;
       }
       selectedTierFive.value = selectedTierFive.value.filter(
@@ -213,6 +263,12 @@
     color: #bbb;
     font-size: 13px;
     line-height: 1.5;
+  }
+
+  .hint {
+    margin: 0;
+    color: #888;
+    font-size: 12px;
   }
 
   .version-desc {
@@ -282,6 +338,8 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(86px, 1fr));
     gap: 10px;
+    max-height: 52vh;
+    overflow-y: auto;
   }
 
   .operator-card {
@@ -337,6 +395,11 @@
     text-align: center;
     line-height: 1.3;
     word-break: break-all;
+  }
+
+  .covenant-tag {
+    color: #8ab4f8;
+    font-size: 10px;
   }
 
   .selected-tier-tag {

@@ -22,7 +22,7 @@ export interface GameVersion {
   operators: Record<string, OperatorBase>;
   equipments?: Record<string, Equipment>;
   banStrategy?: BanStrategy;
-  selfOperatorStrategy?: "direct" | "faction";
+  selfPickPerTier?: number;
 }
 
 /** 领域函数接受的版本对象 */
@@ -31,7 +31,7 @@ export interface GameVersionLike {
   operators?: Record<string, OperatorBase>;
   equipments?: Record<string, Equipment>;
   banStrategy?: BanStrategy;
-  selfOperatorStrategy?: "direct" | "faction";
+  selfPickPerTier?: number;
 }
 
 /**

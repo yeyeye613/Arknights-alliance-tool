@@ -12,7 +12,7 @@
         :title="`${version.desc}\n数据来源：${version.source}`"
         @click="handleSelect(version.id)"
       >
-        <span class="version-name">{{ version.label }}</span>
+        <span class="version-name">{{ version.shortLabel || version.label }}</span>
         <span
           v-if="version.badge"
           class="version-badge"

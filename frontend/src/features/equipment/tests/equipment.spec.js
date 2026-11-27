@@ -33,8 +33,9 @@ describe("装备池数据", () => {
     expect(tiers.at(-1)).toBe(6);
 
     expect(guicheng.equipments[MORPH_EQUIPMENT]).toBeTruthy();
-    // 盟约版没有装备数据库
-    expect(getGameVersion("mengyue").equipments).toEqual({});
+    // 三个版本都有自己的装备数据库
+    expect(Object.keys(getGameVersion("mengyue-up").equipments)).toHaveLength(43);
+    expect(Object.keys(getGameVersion("mengyue").equipments)).toHaveLength(56);
   });
 
   it("should only morph into covenants of the current version", () => {

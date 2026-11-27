@@ -1,20 +1,26 @@
 import { onMounted, ref, watch } from "vue";
 
-import selfOpConfig from "@/data/selfOperators.json";
 import { createOperatorInstance } from "@/entities/operator";
+import { useGameVersion } from "@/features/game-version";
+import {
+  DEFAULT_VERSION_ID,
+  SELF_PICK_PER_TIER,
+  getGameVersion,
+  getOperatorTier,
+  isSelfOperatorCandidate,
+} from "@/data/versions.js";
 import {
   getSelfOperators,
-  setSelfOperators,
+  getSelfOperatorsByVersion,
+  setSelfOperatorsByVersion,
 } from "@/infrastructure/storage/preferencesRepository";
 
 /**
  * 自选（甄选）干员
  *
- * 五 / 六阶各可自选 2 名，登记在 `data/selfOperators.json`。这些干员不在任何版本的
- * 干员池里，但可以入队、参与盟约统计，因此干员池要把它们拼进列表。
- *
- * 校验规则只有一条：名字在 selfOperators.json 里、且阶数为 Ⅴ/Ⅵ。
- * 读取时按此重算，避免历史缓存里出现已下架或改阶的干员。
+ * 候选范围由 `data/selfOperatorPool.json` 决定：全部六星、六星原型，另加六名
+ * 四星原型（只能放 Ⅴ 阶）。本版预设干员不算候选，所以同一份名单在不同版本下
+ * 长度不同。Ⅴ / Ⅵ 各可带入 2 名，两份名单按版本分开存，切换版本不会互相覆盖。
  */
 
 /** 允许自选的阶数 */
@@ -23,14 +29,35 @@ const ALLOWED_TIERS = ["Ⅴ", "Ⅵ"];
 /**
  * 过滤并补齐展示字段：非法的历史缓存会被丢弃
  * @param {Array} operators 缓存里的原始数据
+ * @param {Object} version 当前版本，用来判断候选资格
  */
-function normalizeSelfOperators(operators) {
+function normalize(operators, version) {
   if (!Array.isArray(operators)) {
     return [];
   }
 
+  const perTier = { Ⅴ: 0, Ⅵ: 0 };
+
   return operators
-    .filter((op) => selfOpConfig[op?.name] && ALLOWED_TIERS.includes(op?.tier))
+    .filter((op) => {
+      const name = op?.name;
+      if (typeof name !== "string" || !ALLOWED_TIERS.includes(op?.tier)) {
+        return false;
+      }
+      if (!isSelfOperatorCandidate(name, version)) {
+        return false;
+      }
+      // 四星原型只有 Ⅴ 阶；其余候选两阶都可
+      const fixedTier = getOperatorTier(name, version);
+      if (fixedTier && fixedTier !== op.tier) {
+        return false;
+      }
+      if (perTier[op.tier] >= SELF_PICK_PER_TIER) {
+        return false;
+      }
+      perTier[op.tier] += 1;
+      return true;
+    })
     .map((op) =>
       createOperatorInstance({
         name: op.name,
@@ -40,21 +67,44 @@ function normalizeSelfOperators(operators) {
     );
 }
 
-/** 自选干员列表：读取缓存 + 变更落盘 */
+/** 自选干员列表：按版本读取缓存 + 变更落盘 */
 export function useSelfOperators() {
+  const { currentVersionId, currentVersion } = useGameVersion();
+
+  /** 全局分表，形如 { mengyue: [...], guicheng: [...] } */
+  const byVersion = ref({});
   const selfOperators = ref([]);
 
+  const load = () => {
+    const version = getGameVersion(currentVersionId.value);
+    selfOperators.value = normalize(byVersion.value[currentVersionId.value], version);
+  };
+
   onMounted(() => {
-    selfOperators.value = normalizeSelfOperators(getSelfOperators());
+    const stored = getSelfOperatorsByVersion();
+    if (Object.keys(stored).length === 0) {
+      // 旧版把自选干员存在单一键里，那会儿只有盟约版（现为下半）
+      const legacy = getSelfOperators();
+      if (legacy.length > 0) {
+        stored[DEFAULT_VERSION_ID] = legacy;
+        setSelfOperatorsByVersion(stored);
+      }
+    }
+    byVersion.value = stored;
+    load();
   });
+
+  watch(currentVersionId, load);
 
   watch(
     selfOperators,
     (value) => {
-      setSelfOperators(value);
+      const next = { ...byVersion.value, [currentVersionId.value]: value };
+      byVersion.value = next;
+      setSelfOperatorsByVersion(next);
     },
     { deep: true },
   );
 
-  return { selfOperators };
+  return { selfOperators, currentVersion, maxPerTier: SELF_PICK_PER_TIER };
 }

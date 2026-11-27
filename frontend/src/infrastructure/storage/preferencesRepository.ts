@@ -43,13 +43,28 @@ export function setFilterCollapsed(collapsed: boolean): void {
   writeText(STORAGE_KEYS.poolFilterCollapsed, collapsed ? "1" : "0");
 }
 
-/** 自选干员的原始缓存（未校验，交给 useSelfOperators 过滤） */
+/**
+ * 旧版自选干员的原始缓存（未校验，交给 useSelfOperators 过滤）
+ *
+ * 现在只在迁移时读取：数据搬到 `selfOperatorsByVersion` 之后这个键不再写入。
+ */
 export function getSelfOperators(): unknown[] {
   const value = readJSON<unknown>(STORAGE_KEYS.selfOperators, []);
   return Array.isArray(value) ? value : [];
 }
 
-/** 保存自选干员 */
-export function setSelfOperators(operators: unknown[]): void {
-  writeJSON(STORAGE_KEYS.selfOperators, operators);
+/** 自选干员按版本分表：值为 { [versionId]: 原始条目[] } */
+export function getSelfOperatorsByVersion(): Record<string, unknown[]> {
+  const value = readJSON<unknown>(STORAGE_KEYS.selfOperatorsByVersion, {});
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return {};
+  }
+  return value as Record<string, unknown[]>;
+}
+
+/** 保存按版本分表的自选干员 */
+export function setSelfOperatorsByVersion(
+  byVersion: Record<string, unknown[]>,
+): void {
+  writeJSON(STORAGE_KEYS.selfOperatorsByVersion, byVersion);
 }

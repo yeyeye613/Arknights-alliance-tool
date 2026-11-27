@@ -6,12 +6,12 @@ describe("App 冒烟测试", () => {
   it("渲染标题与版本切换按钮，并能切换版本", async () => {
     const wrapper = mount(App, { attachTo: document.body });
     expect(wrapper.text()).toContain("卫戍协议练功房");
-    expect(wrapper.text()).toContain("卫戍协议：盟约");
-    expect(wrapper.text()).toContain("卫戍协议·规程");
+    // 三个赛季：按钮用短名，完整名称显示在副标题里
+    const buttons = wrapper.findAll(".version-btn");
+    expect(buttons.map((btn) => btn.text())).toEqual(["盟约 上", "盟约 下", "规程NEW"]);
+    expect(wrapper.find(".app-subtitle").text()).toContain("卫戍协议：盟约 下半");
 
-    const guichengBtn = wrapper
-      .findAll(".version-btn")
-      .find((btn) => btn.text().includes("规程"));
+    const guichengBtn = buttons.find((btn) => btn.text().includes("规程"));
     await guichengBtn.trigger("click");
 
     expect(wrapper.find(".version-btn.active").text()).toContain("规程");

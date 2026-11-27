@@ -49,8 +49,10 @@ describe("getMorphCovenant", () => {
   });
 
   it("盟约不属于当前版本时不生效", () => {
-    // 盟约版没有装备池，任何 morph 组合都不成立
-    expect(getMorphCovenant([MORPH_EQUIPMENT, "坚守盾牌"], mengyue)).toBe("");
+    // 叙拉古正装只存在于下半与规程；上半没有叙拉古盟约，装备上去不生效
+    const upper = getGameVersion("mengyue-up");
+    expect(getMorphCovenant([MORPH_EQUIPMENT, "叙拉古正装"], upper)).toBe("");
+    expect(getMorphCovenant([MORPH_EQUIPMENT, "叙拉古正装"], mengyue)).toBe("叙拉古");
   });
 
   it("空输入返回空串", () => {
@@ -131,9 +133,10 @@ describe("组合装与装备池", () => {
     expect(getCombinedEquipments(["不退者之盾"], guicheng)).toEqual([]);
   });
 
-  it("规程版有装备池，盟约版没有", () => {
+  it("三个版本都有装备池，未注册版本没有", () => {
+    expect(hasEquipmentPool(getGameVersion("mengyue-up"))).toBe(true);
     expect(hasEquipmentPool(guicheng)).toBe(true);
-    expect(hasEquipmentPool(mengyue)).toBe(false);
+    expect(hasEquipmentPool(mengyue)).toBe(true);
     expect(hasEquipmentPool(undefined)).toBe(false);
   });
 

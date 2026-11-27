@@ -344,12 +344,14 @@ describe("页面整合", () => {
     wrapper.unmount();
   });
 
-  it("should hide the equipment tab for the 盟约 version", async () => {
-    useGameVersion().setVersion("mengyue");
-    const wrapper = mount(App);
-    const tabs = wrapper.findAll(".tab-item").map((tab) => tab.text());
-    expect(tabs).toEqual(["干员池", "我的编队"]);
-    expect(wrapper.find(".equipment-pool").exists()).toBe(false);
-    expect(wrapper.find(".equip-staging").exists()).toBe(false);
+  it("should show the equipment tab for every version", async () => {
+    // 上半 / 下半在 2026-11 一并补齐了装备数据库，不再只有规程有装备页
+    for (const id of ["mengyue-up", "mengyue"]) {
+      useGameVersion().setVersion(id);
+      const wrapper = mount(App);
+      const tabs = wrapper.findAll(".tab-item").map((tab) => tab.text());
+      expect(tabs).toEqual(["干员池", "装备池", "我的编队"]);
+      wrapper.unmount();
+    }
   });
 });

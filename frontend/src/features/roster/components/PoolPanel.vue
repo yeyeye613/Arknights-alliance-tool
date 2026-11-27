@@ -73,6 +73,7 @@
     <SelfOperatorDialog
       :show="showAddOpModal"
       :selected-operators="selfOperators"
+      :banned="bannedCovenants"
       @close="showAddOpModal = false"
       @confirm="handleSelfOperatorsConfirm"
       @notify="emit('notify', $event)"

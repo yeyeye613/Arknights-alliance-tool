@@ -17,6 +17,8 @@ export const STORAGE_KEYS = {
   gameVersion: "arknights_game_version",
   /** 自选（甄选）干员 */
   selfOperators: "arknights_selected_self_operators",
+  /** 自选干员按版本分表（值为 { [versionId]: [{ name, tier }] }），旧键保留用于迁移 */
+  selfOperatorsByVersion: "arknights_selected_self_operators_by_version",
   /** 筛选区图标 / 文字形态 */
   poolFilterView: "arknights_pool_filter_view",
   /** 筛选区折叠状态，"1" / "0" */

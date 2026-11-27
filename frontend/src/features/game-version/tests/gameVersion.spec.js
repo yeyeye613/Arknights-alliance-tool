@@ -18,9 +18,22 @@ import SavedTeamsPanel from "@/features/library/components/SavedTeamsPanel.vue";
 import TeamPanel from "@/features/formation/components/TeamPanel.vue";
 
 describe("游戏版本数据", () => {
-  it("应包含盟约与规程两个版本", () => {
-    expect(GAME_VERSIONS.map((v) => v.id)).toEqual(["mengyue", "guicheng"]);
+  it("应包含盟约上半、盟约下半与规程三个版本", () => {
+    expect(GAME_VERSIONS.map((v) => v.id)).toEqual([
+      "mengyue-up",
+      "mengyue",
+      "guicheng",
+    ]);
+    // 默认版本保持 mengyue：历史存档与分享码指向的是下半
     expect(DEFAULT_VERSION_ID).toBe("mengyue");
+  });
+
+  it("盟约上半应有 6 个核心盟约与 96 名干员", () => {
+    const version = getGameVersion("mengyue-up");
+    expect(getCovenantsByGroup(version, CORE_GROUP)).toHaveLength(6);
+    expect(Object.keys(version.operators)).toHaveLength(96);
+    // 上半没有叙拉古、卡西米尔，两者是下半新增的核心盟约
+    expect(getCovenantsByGroup(version, CORE_GROUP)).not.toContain("叙拉古");
   });
 
   it("盟约版本应有 8 个核心盟约", () => {

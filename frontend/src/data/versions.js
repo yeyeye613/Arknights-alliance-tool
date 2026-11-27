@@ -8,24 +8,34 @@
  *
  * 数据来源：PRTS 明日方舟中文 Wiki
  * - 卫戍协议：盟约  https://prts.wiki/w/卫戍协议：盟约
+ * - 卫戍协议：盟约 下半  https://prts.wiki/w/卫戍协议：盟约_下半
  * - 卫戍协议·规程  https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录
  */
+import covenantsMengyueUp from "@/data/covenants.mengyue-up.json";
+import operatorsMengyueUp from "@/data/operators.mengyue-up.json";
+import equipmentsMengyueUp from "@/data/equipment.mengyue-up.json";
 import covenantsMengyue from "@/data/covenants.mengyue.json";
 import operatorsMengyue from "@/data/operators.mengyue.json";
+import equipmentsMengyue from "@/data/equipment.mengyue.json";
 import covenantsGuicheng from "@/data/covenants.guicheng.json";
 import operatorsGuicheng from "@/data/operators.guicheng.json";
 import equipmentsGuicheng from "@/data/equipment.guicheng.json";
-import selfOpConfig from "@/data/selfOperators.json";
+import selfOperatorPool from "@/data/selfOperatorPool.json";
 import {
   getMorphCovenant,
   getOperatorEquipmentNames,
 } from "@/features/equipment/domain/equipRules";
 
 /**
- * 自选干员配置的索引视图
- * @type {Record<string, { tier?: string, covenants?: string[], traits?: Array<Object> }>}
+ * 自选干员候选池
+ *
+ * 由 gamedata 生成：全部六星干员 + 六星原型 + 六名四星原型（Ⅴ 阶可选）。
+ * `covenants` 已经按版本算好，规则是「干员所属势力命中该盟约的主势力就归该盟约，
+ * 都不命中则为协防干员」。
+ * @type {Record<string, { tier?: string, proto?: boolean, proto4?: boolean, covenants: Record<string, string[]> }>}
  */
-const SELF_OPS = selfOpConfig;
+const SELF_OPS = selfOperatorPool;
+
 
 /** 默认版本：保持与历史存档兼容 */
 export const DEFAULT_VERSION_ID = "mengyue";
@@ -47,8 +57,8 @@ export const ADDITIONAL_GROUP = "additional";
  * @property {string} [badge]
  * @property {string} [desc]
  * @property {string} [source]
- * @property {"direct"|"faction"} [selfOperatorStrategy]
  * @property {"faction"|"covenant"} [banStrategy]
+ * @property {number} [selfPickPerTier]
  * @property {Record<string, any>} covenants
  * @property {Record<string, any>} operators
  * @property {Record<string, any>} [equipments]
@@ -58,38 +68,45 @@ export const ADDITIONAL_GROUP = "additional";
  * 领域函数可以接受的最小版本形状
  * 允许注册表条目、ref 里的对象，或测试里手工构造的桩
  * @typedef {Object} VersionLike
+ * @property {string} [id]
  * @property {Record<string, any>} [covenants]
  * @property {Record<string, any>} [operators]
  * @property {Record<string, any>} [equipments]
  * @property {"faction"|"covenant"} [banStrategy]
- * @property {"direct"|"faction"} [selfOperatorStrategy]
+ * @property {number} [selfPickPerTier]
  */
 
 /** @type {VersionEntry[]} */
 export const GAME_VERSIONS = [
   {
-    id: "mengyue",
+    id: "mengyue-up",
     label: "卫戍协议：盟约",
-    shortLabel: "盟约",
+    shortLabel: "盟约 上",
     badge: "",
-    desc: "2024 赛季数据，含拉特兰等 8 个核心盟约",
-    source: "https://prts.wiki/w/卫戍协议：盟约",
-    // 自选（甄选）干员直接使用 selfOp 中登记的核心盟约
-    selfOperatorStrategy: "direct",
+    desc: "2025-11 赛季，6 个核心盟约、96 名参战干员",
+    source: "https://prts.wiki/w/卫戍协议：盟约/PRTS盟约记录",
+    covenants: covenantsMengyueUp,
+    operators: operatorsMengyueUp,
+    equipments: equipmentsMengyueUp,
+  },
+  {
+    id: "mengyue",
+    label: "卫戍协议：盟约 下半",
+    shortLabel: "盟约 下",
+    badge: "",
+    desc: "2026-03 下半赛季，8 个核心盟约、115 名参战干员",
+    source: "https://prts.wiki/w/卫戍协议：盟约_下半/PRTS盟约记录",
     covenants: covenantsMengyue,
     operators: operatorsMengyue,
-    // 盟约版暂无装备数据库（PRTS 该页面未提供）
-    equipments: {},
+    equipments: equipmentsMengyue,
   },
   {
     id: "guicheng",
     label: "卫戍协议·规程",
     shortLabel: "规程",
     badge: "NEW",
-    desc: "当前赛季数据，新增乌萨斯 / 伊比利亚 / 莱塔尼亚、聚合等盟约",
+    desc: "2026-11 赛季，10 个核心盟约、143 名参战干员",
     source: "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录",
-    // 规程的甄选干员按阵营匹配核心盟约，匹配不到则分配「协防干员」
-    selfOperatorStrategy: "faction",
     // 规程 Ban 规则：Ban 阵营 = 带该阵营的干员全部隐藏；
     // 附加盟约仍按「全部盟约被 Ban 才隐藏」。「盟约」版缺省为 covenant 策略
     banStrategy: "faction",
@@ -98,6 +115,9 @@ export const GAME_VERSIONS = [
     equipments: equipmentsGuicheng,
   },
 ];
+
+/** 每个版本每阶可带入的自选干员数（Ⅴ / Ⅵ 各以此为准） */
+export const SELF_PICK_PER_TIER = 2;
 
 /** @type {Record<string, VersionEntry>} */
 const VERSION_MAP = GAME_VERSIONS.reduce((acc, version) => {
@@ -139,7 +159,7 @@ export function getCovenantsByGroup(version, group) {
 /**
  * 解析干员的盟约列表（兼容自选干员）
  * - 版本干员池中存在的干员直接取数据
- * - 自选干员按版本的策略推断：盟约版直接取登记值，规程版按阵营匹配核心盟约
+ * - 自选干员取候选池里按版本算好的结果（势力命中核心盟约的主势力，否则协防干员）
  * @param {string|undefined} name - 干员名
  * @param {VersionLike} version - 版本数据
  * @returns {Array<string>} 盟约名称列表
@@ -151,20 +171,34 @@ export function getOperatorCovenants(name, version) {
     return direct.covenants;
   }
 
-  const selfOp = SELF_OPS[key];
-  if (!selfOp?.covenants) {
+  const versionId = version?.id;
+  if (!versionId) {
     return [];
   }
+  return SELF_OPS[key]?.covenants?.[versionId] ?? [];
+}
 
-  if (version?.selfOperatorStrategy !== "faction") {
-    return selfOp.covenants;
-  }
+/**
+ * 该干员是否可以走「自选」进入当前版本
+ *
+ * 规则要求候选排除本版全部预设干员，所以同名干员在本版池子里时不算候选。
+ * @param {string} name - 干员名
+ * @param {VersionLike} version - 版本数据
+ * @returns {boolean}
+ */
+export function isSelfOperatorCandidate(name, version) {
+  return Boolean(SELF_OPS[name]) && !version?.operators?.[name];
+}
 
-  const coreCovenants = getCovenantsByGroup(version, CORE_GROUP);
-  const matched = selfOp.covenants.filter((/** @type {string} */ cov) =>
-    coreCovenants.includes(cov),
-  );
-  return matched.length > 0 ? matched : ["协防干员"];
+/**
+ * 当前版本的自选候选名单（按名字排序）
+ * @param {VersionLike} version - 版本数据
+ * @returns {Array<string>}
+ */
+export function getSelfOperatorCandidates(version) {
+  return Object.keys(SELF_OPS)
+    .filter((name) => isSelfOperatorCandidate(name, version))
+    .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /**
@@ -205,16 +239,14 @@ export function getOperatorTier(name, version) {
  */
 export function getOperatorTraits(name, version) {
   const key = name ?? "";
-  return (
-    version?.operators?.[key]?.traits || SELF_OPS[key]?.traits || []
-  ).filter(Boolean);
+  return (version?.operators?.[key]?.traits || []).filter(Boolean);
 }
 
 /**
- * 该名字是否登记在「自选（甄选）干员」配置里
+ * 该名字是否在「自选干员」候选池里
  *
- * 注意：登记 ≠ 是自选干员。有的干员同时存在于某个版本的干员池中，
- * 只有在「当前版本没有它」时才按自选干员处理（见 useShareCode 的还原逻辑）。
+ * 注意：在候选池里 ≠ 本次是自选干员。候选池含全部六星，其中许多人同时是
+ * 某个版本的预设干员，只有「当前版本没有它」时才按自选处理。
  * @param {string} name - 干员名
  * @returns {boolean}
  */
@@ -223,7 +255,9 @@ export function isSelfOperatorRegistered(name) {
 }
 
 /**
- * 在所有版本与自选干员中查找干员数据（用于解析分享码等跨版本场景）
+ * 在所有版本与自选候选池中查找干员数据（用于解析分享码等跨版本场景）
+ *
+ * 自选干员的盟约依赖版本，这里只回答「这个干员存在吗」，不返回盟约。
  * @param {string} name - 干员名
  * @returns {Object|null} 干员数据
  */
@@ -234,6 +268,10 @@ export function findOperatorEverywhere(name) {
       return data;
     }
   }
-  return SELF_OPS[name] || null;
+  const poolEntry = SELF_OPS[name];
+  if (!poolEntry) {
+    return null;
+  }
+  return { tier: poolEntry.tier || "", covenants: [], traits: [] };
 }
 
