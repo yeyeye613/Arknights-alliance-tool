@@ -31,7 +31,7 @@ const MAGIC_EQUIP = 0xd0;
 const TYPE_TEAM = 1;
 const TYPE_COLLECTION = 2;
 // 3 号类型（全量导出）已废弃：从未上线过 UI，也没有任何历史码，
-// 因此不再生成也不再解析（P1 清理，见 docs/architecture/refactoring-plan.md）
+// 因此不再生成也不再解析（P1 清理，见 docs/archive/refactoring-plan.md）
 
 const FLAG_COMPRESSED = 1;
 const FLAG_VERSION = 2;

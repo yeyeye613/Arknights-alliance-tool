@@ -1,0 +1,153 @@
+# 架构
+
+纯前端单页应用：没有后端与账号，业务数据是打包进产物的 JSON，用户数据（编队、合集、偏好、自选干员）只存在浏览器 `localStorage`，跨设备交流靠自研分享码。部署为 GitHub Pages 静态站点，子路径 `/Arknights-alliance-tool/`；无路由，三块面板靠标签页切换。
+
+## 目录
+
+| 路径 | 职责 |
+| --- | --- |
+| `app` | 组合根。`App.vue` 持有跨面板状态并实例化全部 composable；`main.ts` 挂载、注册 Service Worker |
+| `features/*` | 按功能切分，每个 feature 内自带 `components` / `composables` / `domain` / `tests` 与一个 `index.ts` 桶 |
+| `entities` | 跨 feature 的类型与访问器（干员 / 盟约 / 装备 / 编队 / 版本），不放规则 |
+| `shared` | 无业务含义的通用件：`BaseModal`、浮层控制器、图片地址、PWA 提示条 |
+| `infrastructure` | 与浏览器打交道：存储键、读写封装、仓储、Service Worker |
+| `data` | 版本注册表 `versions.js`、装备数据访问、各赛季数据集与码表 |
+
+七个 feature：`game-version` → `equipment` → `covenants` → `roster` → `formation`，加 `library`、`sharing`。前者是允许的依赖方向，无环。
+
+## 分层规则
+
+| 规则 | 由什么强制 |
+| --- | --- |
+| 视图层不 `import` `*.json`，走 `useGameVersion()` 或 `data/versions.js` 的解析函数 | 代码审查 |
+| `localStorage` 只在 `infrastructure/storage/`，键名只在 `keys.ts` | 代码审查 |
+| `domain/` 不 `import` vue，不用 `ref` / `computed` / `watch`，不读写存储、不碰 DOM、不调 `alert` / `prompt` | `src/tests/domainBoundaries.spec.js` |
+| `domain/` 不 `import` 视图层、composables、`shared/lib/assets`（它读 `import.meta.env`） | `domainBoundaries.spec.js` |
+| `domain/` 抛错只带错误码，用户可见文案在 `messages.ts` | `domainBoundaries.spec.js` |
+| 跨 feature 与 `app/` 引用 feature 只从 `@/features/<name>` 导入 | `src/tests/featureBoundaries.spec.js` |
+| `entities` 只放形状与访问器，`data` 不反向 `import` `entities` | 代码审查 |
+| `shared` 与 `infrastructure` 不依赖 `features` | 代码审查 |
+| import 一律 `@/` 绝对路径，不留跨目录 `../` | 代码审查 |
+| composable 不弹对话框，拒绝用返回值表达（`addToTeam` / `openSaveTeamModal` 返回 `boolean`），提示文案留视图层 | 代码审查 |
+| 基础设施不判断数据合法性，只说怎么存取 | 代码审查 |
+
+`domain/` 之间可以直连（纯规则互调不算耦合），这是桶规则的唯一例外。
+
+唯一组合根是 `app/App.vue`：状态单向流动 `App.vue → props → 子组件 → emits → App.vue`。需要写别的模块的状态时用回调注入（`importFromCode(data, { addTeam })`），不把别人的 `ref` 传进去 push。
+
+## 关键决策
+
+- **版本注册表驱动，不按赛季 fork 代码**。三个赛季的数据结构一致，差异集中在数据与两个策略字段（`banStrategy`、`selfPickPerTier`）。业务代码只读 `version.*`，不写 `if (version === "guicheng")`。
+- **不用 Pinia**。状态只有会话级（当前编队、弹窗）与持久级（已保存编队、版本偏好）两类，`ref` + 模块级单例够用。`useGameVersion` 是唯一真单例，其余在 `App.vue` 实例化一次后按需传参。
+- **无路由**。三块面板是同一屏内的标签页，切换不改 URL。代价是无法分享「某个面板」的链接，而分享的真实需求是编队内容，已由分享码覆盖。
+- **自研二进制分享码**。同一份 12 人编队，v1/v2 的 `JSON → deflate → base64` 要 179 字符，v3 的二进制 + 码表引用 + varint + Base62 是 40–50 字符。代价是码表顺序进协议，因此有「只追加」的铁律。
+- **PWA 外壳预缓存、图片运行时缓存**。头像 345 张共 14 MB，全部预缓存会拖慢首装，故 `/resource/image/**` 走 `CacheFirst`（400 条上限、30 天过期）。更新用 `prompt` 模式，正在编辑的编队只在内存里，强制刷新会丢。
+- **移动端整页滚动**。桌面两栏各自 `overflow-y: auto`；`≤1024px` 时两栏改为 `overflow: visible`、容器 `height: auto`，否则触屏上手指落在侧栏只会滚侧栏。
+
+## 数据
+
+三类：打包进产物的静态数据、浏览器内的用户数据、跨设备传输的分享码载荷。静态数据求可读，用户数据求简单，分享码求短。
+
+### 版本
+
+| id | 活动 | 干员 | 盟约（核心） | 装备 |
+| --- | --- | --- | --- | --- |
+| `mengyue-up` | 卫戍协议：盟约 | 96 | 18（6） | 43 |
+| `mengyue` | 卫戍协议：盟约 下半 | 115 | 23（8） | 56 |
+| `guicheng` | 卫戍协议·规程 | 143 | 26（10） | 70 |
+
+三个赛季的干员池、盟约表、装备表互不通用。`mengyue` 是默认版本：历史存档与分享码都按它解释，改名会让这些数据指向错的赛季。
+
+`banStrategy` 决定 Ban 命中范围：`covenant`（缺省）要干员全部盟约被 Ban 才隐藏；`faction`（规程）命中任一被 Ban 的核心盟约即隐藏，附加盟约仍按全部被 Ban 判定。
+
+### 数据集
+
+| 文件 | 内容 |
+| --- | --- |
+| `operators.<id>.json` | 键为干员名，值 `{ tier, covenants[], traits[] }`；`tier` 取 `Ⅰ`–`Ⅵ` |
+| `covenants.<id>.json` | 键为盟约名，值 `{ name, group, activateCount, effects[] }`；`group` 是 `core` / `additional`，阵营与盟约两组筛选项都由它推导 |
+| `equipment.<id>.json` | 键为装备名，值 `{ tier, price, base, advanced, desc, morph?, combo?, parts? }` |
+| `selfOperatorPool.json` | 自选候选池 157 条，每条按赛季存好盟约 |
+| `opCodebook.json` / `equipCodebook.json` | 纯字符串数组，下标即分享码里的码值 |
+
+进阶等级是从 `effects[].condition` 反推的：`useCovenantStats` 用 `/^在场(\d+)名不同/` 提取阈值，满足几个阈值就是几级。这条句式属于隐性契约，改文案时破坏句式会让进阶展示静默失效。
+
+自选候选池的盟约由 gamedata 势力表预计算：`nationId` / `groupId` / `teamId` 命中某核心盟约的主势力即归该盟约，都不命中则为「协防干员」。候选 = 池 − 当前赛季预设干员，三季分别 111 / 98 / 81 名。
+
+### 持久化
+
+键名集中在 `keys.ts` 的 `STORAGE_KEYS`，只允许新增：改名等于老用户存档全丢。读写统一经 `localStore`，每次访问各自 `try/catch`，解析失败回退默认值，写入失败只告警。
+
+| 键 | 内容 |
+| --- | --- |
+| `arknights_saved_teams` | 未归类编队 `SavedTeam[]` |
+| `arknights_team_collections` | 合集 `TeamCollection[]`（不含 `expanded`） |
+| `arknights_game_version` | 版本 id |
+| `arknights_selected_self_operators_by_version` | `{ [versionId]: [{ name, tier }] }` |
+| `arknights_selected_self_operators` | 旧的自选单表，只在首次读取时迁移后弃用 |
+| `arknights_pool_filter_view` | 筛选区 `icon` / `text` |
+| `arknights_pool_filter_collapsed` | 筛选区折叠 `"1"` / `"0"` |
+
+合集与编队的位置一律用**名字**定位（`collectionName` + `teamIndex` 只用于渲染），索引会随增删漂移。合集为空时自动删除。
+
+### 分享码
+
+整体是 `A` + Base62，解码后为字节流：
+
+```text
+头部  1B  0xc0 | 类型（0xd0 | 类型 表示携带装备）
+标志  1B  bit0 已 deflate，bit1 带版本
+版本  1B  VERSION_CODES 下标（mengyue 0 / guicheng 1 / mengyue-up 2）
+载荷     单编队 1：name(string) → count(varint) → Operator…
+         合集   2：name(string) → teamCount(varint) → Team…
+```
+
+`Operator` = `varint(ref << 1 | 自选标记)`，自选时跟 1B 阶数，带装备时跟 `equipCount` + 装备引用；`ref === 8191` 表示码表外，随后写名字字面量。载荷超过 72 字节才 deflate（短码压缩反而更胖）。新的 magic 是唯一安全的扩展方式：旧解码器读到未知 magic 直接判无效，不会把装备字节读成干员下标。
+
+`v1` / `v2` 的 `ARKTEAM` / `ARKCOL` 前缀码只读不写，解析时要先判历史前缀——它们也以 `A` 开头。`parseCode()` 把三个版本归一到同一形状，上层不区分。
+
+### 不变量
+
+改动数据时这些断言必须继续成立：
+
+1. 干员 `covenants` 里每个名字都能在同赛季 `covenants` 找到，否则统计漏计
+2. 每赛季至少一个 `group: "core"`，否则阵营筛选为空
+3. 自选阶数只能是 Ⅴ / Ⅵ，每阶最多 2 名；六个四星原型固定 Ⅴ 阶
+4. 干员装备槽 ≤ 2 且不重复
+5. `morph` 指向的盟约必须存在于**当前**赛季，否则该加成被忽略
+6. 码表与 `VERSION_CODES` 只追加
+7. 存档缺 `version` 时按 `mengyue` 处理，不抛错
+8. 分享码解析失败必须是可读中文（「分享码数据不完整」之类），不抛底层异常
+
+## 流程要点
+
+- **启动**：版本在模块加载期就读出（模块级 `ref`），首帧即是用户上次选的赛季，不会先渲染盟约版再跳到规程。
+- **版本切换**：所有派生数据都是 `computed`，没有「刷新」动作；需要手工处理的是不该跨赛季的会话态——临时装备池与装备标签页。
+- **盟约统计**：`team` → 按名字去重计数 → 加上变形同构体授予的盟约 →「调和」达标时核心盟约 +1（加成的 +1 不再触发其他加成）→ 激活列表与进阶等级。变形同构体的贡献单独记一份，界面才能标注「这 3 人里有 1 人来自装备」。
+- **装备**：点选、拖拽、选择器三条入口都收敛到 `TeamPanel.applyEquipment`。拖拽载荷用自定义 MIME `application/x-arknights-equipment`，因为干员排序也写 `text/plain`，按文本回退会把干员名当装备名。
+- **导入容错**：非法字符、载荷截断、varint 溢出、下标超出码表各有对应中文错误；干员名查不到则跳过并 `console.warn`，不阻断整份导入。
+- **PWA 更新**：`onNeedRefresh` 后只置提示标志，用户点刷新才 `updateServiceWorker(true)`。
+
+## 扩展点
+
+| 想做的事 | 落点 |
+| --- | --- |
+| 新增赛季 | `data/` 加三份数据集 → `versions.js` 注册 → `shareCodec.ts` 追加 `VERSION_CODES` → `npm run codebook` |
+| 新增装备 | `data/equipment.<id>.json` → `npm run codebook` → 补 `features/equipment/tests/equipment.spec.js` |
+| 新增筛选维度 | `usePoolFilters` 的状态 + `PoolFilters` 的控件 + `domain/filterOperators` 的匹配 |
+| 新增分享内容 | `shareCodec.ts` 开新 magic + 新 type，旧解码器判无效 |
+| 新增统计规则 | `features/covenants/domain/covenantStats.ts`（纯函数 + 单测），再由 `useCovenantStats` 包成 computed |
+
+## 非目标
+
+- 不做对局记录与战绩统计：没有数据源，也超出配队工具范围
+- 不做多端同步：需要账号与后端，与纯前端定位冲突
+- 不做装备的自动最优解：效果存在组合与场景依赖，工具只呈现事实
+- 构建期不访问外网：数据人工校对后落库
+
+## 待办
+
+- **编队交互**（未开工）：`SaveTeamDialog` 的提交取工作区内容，只想改名也会覆盖存档的阵容，且 `updateTeam` 重写 `createTime`、没有非空校验。计划拆成加载 / 重命名 / 更新 / 另存为，加 `updateTime`。同时：卡片动作要先进「编辑模式」才可见；「移动」用 `prompt()` 输合集名，拼错会静默新建空合集；合集不能改名或删除；删除编队、清空编队、加载覆盖工作区都没有确认；上限手填 1–20 且不持久化，改小直接截断无提示；干员卡看不出已入队几次。
+- **S11 渐进类型化**：`vue-tsc` 只查 `.ts`，14 个 composable 仍是 `.js`、24 个 SFC 不带 `lang="ts"`。起手前先按 `docs/archive/debt-plan.md §3` 重测错误数，再按「错误数 × churn」逐个处理。
+- **`PoolPanel` 的只读 computed 绑定**：`v-model="filteredPool"` 拖拽时触发「computed is readonly」告警，改 `:model-value` 即可。
+- **对局运营模拟与策略轴**：阵容构筑已完成，剩下商店刷新、招募概率、资金与等级、敌人与站位、策略轴记录。详细需求整理不入库，只在本地 `tmp/` 留一份。

@@ -27,12 +27,8 @@
 开始任务前，根据任务范围阅读相关资料：
 
 1. README.md：项目介绍、安装和运行方式。
-2. docs/architecture/overview.md：总体架构、分层与关键设计决策。
-3. docs/architecture/module-map.md：模块职责与依赖方向。
-4. docs/architecture/data-model.md：核心数据结构和模块间数据契约。
-5. docs/architecture/data-flow.md：启动、版本切换、盟约统计、分享码等流程。
-6. docs/architecture/backlog.md：未完成事项及起手方式。
-7. docs/CONTRIBUTING.md：开发环境、代码检查、项目约定与提交规范。准备提交改动前阅读。
+2. docs/architecture.md：分层规则、数据结构与不变量、分享码协议、扩展点与待办。
+3. docs/CONTRIBUTING.md：开发环境、代码检查与项目约定。准备提交改动前阅读。
 
 不要无差别读取全部文档，只阅读与当前任务相关的部分。
 
@@ -61,7 +57,7 @@ docs/archive/ 下是已完成方案（P0–P5 重构、D3 / S13 技术债），�
 - 为简单功能引入不必要的设计模式和抽象层。
 - 为了符合目录结构而机械拆分文件。
 
-具体模块边界以 docs/architecture/module-map.md 为准。
+具体模块边界以 docs/architecture.md 为准。
 
 ## 4. Code Modification Rules
 
@@ -142,9 +138,11 @@ docs/archive/ 下是已完成方案（P0–P5 重构、D3 / S13 技术债），�
 - CONTRIBUTING.md：开发环境、运行方式、代码检查、项目约定和贡献流程。
 - AGENTS.md：AI 开发约束、仓库操作规则及文档索引。
 - CHANGELOG.md：对外发布版本的更新记录。
-- docs/architecture/：模块职责、数据结构、依赖关系和重要设计决策。
+- docs/architecture.md：分层规则、数据结构与不变量、分享码协议、扩展点与待办。
 - SECURITY.md：安全问题报告与处理方式。
 - THIRD-PARTY.md：第三方数据与图像的来源、权利人及许可状态。新增或替换素材时同步。
+
+临时性的东西不入库：需求整理、推导过程、一次性解析脚本、外部参考素材放 `tmp/`（已被 gitignore），只有需要长期维护的内容才写进上面的文档。仓库里出现这类文件视为放错了位置。
 
 以下情况需要同步更新相关文档：
 
