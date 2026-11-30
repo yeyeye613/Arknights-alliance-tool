@@ -38,6 +38,6 @@ npm run verify
 
 ## 4. 提交与文档
 
-提交信息格式、拆分原则与 Git 操作要求见 [AGENTS.md §7](AGENTS.md#7-git-and-commit-rules)。
+提交信息格式、拆分原则与 Git 操作要求见 [AGENTS.md §7](../AGENTS.md#7-git-and-commit-rules)。
 
-文档职责与更新规则见 [AGENTS.md §6](AGENTS.md#6-documentation-rules)。
+文档职责与更新规则见 [AGENTS.md §6](../AGENTS.md#6-documentation-rules)。

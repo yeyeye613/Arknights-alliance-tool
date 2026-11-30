@@ -69,7 +69,7 @@ docs                       # 架构、贡献、变更记录、规则素材
 | --- | --- |
 | [docs/architecture.md](docs/architecture.md) | 分层规则、数据结构与不变量、分享码协议、扩展点与待办 |
 | [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md) | 开发环境与验证命令 |
-| [docs/AGENTS.md](docs/AGENTS.md) | AI 助手的开发约束与文档索引 |
+| [AGENTS.md](AGENTS.md) | AI 助手的开发约束与文档索引 |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | 变更记录 |
 | [THIRD-PARTY.md](THIRD-PARTY.md) | 数据与图像的来源、权利人、许可状态 |
 
