@@ -28,10 +28,13 @@ const findChip = (wrapper, text) =>
   wrapper.findAll("button.chip").find((c) => c.text().trim() === text);
 
 const toTextView = async (wrapper) => {
+  // 视图偏好会持久化，重复挂载时可能已经是文字视图，此时没有可点的按钮
   const textBtn = wrapper
     .findAll(".view-btn")
     .find((b) => b.text() === "文字");
-  await textBtn.trigger("click");
+  if (textBtn) {
+    await textBtn.trigger("click");
+  }
 };
 
 /** 盟约三态：点一下筛选、再点一下 Ban */
@@ -166,12 +169,12 @@ describe("干员池筛选", () => {
     wrapper.unmount();
   });
 
-  it("规程 Ban 阵营：带该阵营的干员全部隐藏", async () => {
+  it("规程：Ban 主盟约后，该阵营的干员全部隐藏", async () => {
     const wrapper = mount(PoolPanel);
     await nextTick();
     await toTextView(wrapper);
 
-    // 折桠的盟约是 乌萨斯（阵营）+ 不屈；Ban 阵营即整阵营隐藏
+    // 折桠的盟约是 乌萨斯（主盟约）+ 不屈
     await banViaChip(wrapper, "乌萨斯");
     expect(visibleNames(wrapper)).not.toContain("折桠");
 
@@ -180,20 +183,41 @@ describe("干员池筛选", () => {
     wrapper.unmount();
   });
 
-  it("规程 Ban 盟约：全部盟约被 Ban 才隐藏", async () => {
+  it("规程：附加盟约单独被 Ban 不隐藏，连主盟约一起 Ban 才隐藏", async () => {
     const wrapper = mount(PoolPanel);
     await nextTick();
     await toTextView(wrapper);
 
-    // Ban 附加盟约不屈：折桠（乌萨斯+不屈）仍显示
+    // Ban 附加盟约不屈：折桠（乌萨斯 + 不屈）的主盟约还在，仍显示
     await banViaChip(wrapper, "不屈");
     expect(visibleNames(wrapper)).toContain("折桠");
     // 只有不屈的干员被隐藏
     expect(visibleNames(wrapper)).not.toContain("宴");
 
-    // 加上乌萨斯也 Ban 后，折桠全部盟约被 Ban 才隐藏
+    // 主盟约乌萨斯也 Ban 后，折桠没有主盟约可依，隐藏
     await banViaChip(wrapper, "乌萨斯");
     expect(visibleNames(wrapper)).not.toContain("折桠");
+    wrapper.unmount();
+  });
+
+  it("Ban 口径随版本变化：雪猎在规程 Ban 谢拉格即隐藏，在盟约版要连精准一起 Ban", async () => {
+    // 规程只看主盟约
+    let wrapper = mount(PoolPanel);
+    await nextTick();
+    await toTextView(wrapper);
+    await banViaChip(wrapper, "谢拉格");
+    expect(visibleNames(wrapper)).not.toContain("雪猎");
+    wrapper.unmount();
+
+    // 盟约下半是全部盟约都 Ban 才算没
+    useGameVersion().setVersion("mengyue");
+    wrapper = mount(PoolPanel);
+    await nextTick();
+    await toTextView(wrapper);
+    await banViaChip(wrapper, "谢拉格");
+    expect(visibleNames(wrapper)).toContain("雪猎");
+    await banViaChip(wrapper, "精准");
+    expect(visibleNames(wrapper)).not.toContain("雪猎");
     wrapper.unmount();
   });
 

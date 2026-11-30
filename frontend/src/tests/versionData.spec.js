@@ -12,9 +12,9 @@ import selfOperatorPool from "@/data/selfOperatorPool.json";
 
 /** 各版本的规模：来自 PRTS 对应赛季的「干员数据库」与「盟约报告」 */
 const EXPECTED = {
-  "mengyue-up": { operators: 96, covenants: 18, core: 6, equipments: 43 },
-  mengyue: { operators: 115, covenants: 23, core: 8, equipments: 56 },
-  guicheng: { operators: 143, covenants: 26, core: 10, equipments: 70 },
+  "mengyue-up": { operators: 96, covenants: 18, core: 6, equipments: 43, ban: "all" },
+  mengyue: { operators: 115, covenants: 23, core: 8, equipments: 56, ban: "all" },
+  guicheng: { operators: 143, covenants: 26, core: 10, equipments: 70, ban: "core" },
 };
 
 const TIERS = ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ"];
@@ -27,6 +27,11 @@ describe("版本数据规模", () => {
       expect(Object.keys(version.covenants)).toHaveLength(expected.covenants);
       expect(getCovenantsByGroup(version, CORE_GROUP)).toHaveLength(expected.core);
       expect(Object.keys(version.equipments ?? {})).toHaveLength(expected.equipments);
+    });
+
+    it(`${id} 的 Ban 口径与官方规则一致`, () => {
+      // 规程按主盟约判定，盟约上下半按全部盟约判定
+      expect(getGameVersion(id).banStrategy).toBe(expected.ban);
     });
   }
 });

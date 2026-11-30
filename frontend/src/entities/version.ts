@@ -10,8 +10,8 @@ import type { Equipment } from "./equipment";
 import type { OperatorBase } from "./operator";
 import { getGameVersion as rawGetGameVersion } from "@/data/versions.js";
 
-/** Ban 规则：规程版为 faction（Ban 阵营即整阵营隐藏），盟约版缺省 covenant */
-export type BanStrategy = "faction" | "covenant";
+/** Ban 判定口径：core 只看主盟约，all 看全部盟约 */
+export type BanStrategy = "core" | "all";
 
 /** 游戏版本（versions.js 注册表的条目） */
 export interface GameVersion {
@@ -21,8 +21,8 @@ export interface GameVersion {
   covenants: Record<string, Covenant>;
   operators: Record<string, OperatorBase>;
   equipments?: Record<string, Equipment>;
-  banStrategy?: BanStrategy;
   selfPickPerTier?: number;
+  banStrategy?: BanStrategy;
 }
 
 /** 领域函数接受的版本对象 */
@@ -30,8 +30,8 @@ export interface GameVersionLike {
   covenants?: Record<string, Covenant>;
   operators?: Record<string, OperatorBase>;
   equipments?: Record<string, Equipment>;
-  banStrategy?: BanStrategy;
   selfPickPerTier?: number;
+  banStrategy?: BanStrategy;
 }
 
 /**

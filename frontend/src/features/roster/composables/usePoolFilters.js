@@ -19,7 +19,7 @@ import {
 
 /**
  * @param {Object} context
- * @param {import("vue").Ref} context.currentVersion 当前版本（提供 banStrategy / operators）
+ * @param {import("vue").Ref} context.currentVersion 当前版本（提供 operators）
  * @param {import("vue").Ref} context.currentVersionId 当前版本 id（变化时清理失效条件）
  * @param {import("vue").Ref} context.coreCovenants 核心盟约（阵营）
  * @param {import("vue").Ref} context.additionalCovenants 附加盟约
@@ -148,15 +148,11 @@ export function usePoolFilters({
     ...additionalCovenants.value,
   ]);
 
-  /**
-   * Ban 状态：策略随版本切换
-   * - 规程版（faction）：Ban 阵营 = 带该阵营的干员全部隐藏
-   * - 盟约版（covenant，缺省）：干员的全部盟约都被 Ban 才隐藏
-   */
+  /** Ban 状态：核心盟约表用来区分主盟约与附加盟约，口径由版本决定 */
   const banState = computed(() => ({
     banned: banned.value,
-    strategy: currentVersion.value.banStrategy,
     coreCovenants: coreCovenants.value,
+    strategy: currentVersion.value?.banStrategy ?? "core",
   }));
 
   // 切换版本时清理已失效的筛选条件

@@ -36,20 +36,23 @@ export const EMPTY_POOL_FILTER: PoolFilter = {
 /** Ban 状态 */
 export interface BanState {
   banned: readonly string[];
-  /**
-   * Ban 策略：
-   * - `faction`（规程版）：Ban 阵营 = 带该阵营的干员全部隐藏，附加盟约仍按全体被 Ban 才隐藏
-   * - `covenant`（盟约版，缺省）：干员的全部盟约都被 Ban 才隐藏
-   */
-  strategy?: BanStrategy;
-  /** 当前版本的核心盟约，用于区分「阵营」与「附加盟约」 */
+  /** 当前版本的核心盟约，用于区分「主盟约」与附加盟约 */
   coreCovenants: readonly string[];
+  /** 判定口径，缺省按 core（规程的规则） */
+  strategy?: BanStrategy;
 }
 
 /**
  * Ban 命中判定
- * @param covenants 干员所属盟约
- * @param ban Ban 状态
+ *
+ * 两个赛季的口径不一样，由版本的 `banStrategy` 决定：
+ *
+ * - `core`（规程）：只看主盟约（核心盟约 / 阵营）。主盟约全部被 Ban 才隐藏，
+ *   附加盟约不单独支撑干员。雪猎是「谢拉格 + 精准」，Ban 掉谢拉格就没了，
+ *   精准还在也不管用；锏有谢拉格、卡西米尔、莱塔尼亚三条主盟约，要三条全
+ *   Ban 才算没。只有附加盟约的干员（承曦格雷伊「精准 + 灵巧」）没有主盟约
+ *   可言，退化为「全部盟约被 Ban 才隐藏」。
+ * - `all`（盟约上下半）：不看主次，干员的盟约全部被 Ban 才隐藏。
  */
 export function isBannedByCovenants(
   covenants: readonly string[],
@@ -59,13 +62,13 @@ export function isBannedByCovenants(
     return false;
   }
 
-  if (ban.strategy === "faction") {
-    const factionBanned = covenants.some(
-      (cov) => ban.coreCovenants.includes(cov) && ban.banned.includes(cov),
-    );
-    if (factionBanned) {
-      return true;
-    }
+  if (ban.strategy === "all") {
+    return covenants.every((cov) => ban.banned.includes(cov));
+  }
+
+  const factions = covenants.filter((cov) => ban.coreCovenants.includes(cov));
+  if (factions.length > 0) {
+    return factions.every((cov) => ban.banned.includes(cov));
   }
 
   return covenants.every((cov) => ban.banned.includes(cov));

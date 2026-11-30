@@ -115,8 +115,9 @@
     getSelfOperatorCandidates,
   } from "@/data/versions.js";
   import { getAvatarUrl, handleImgError } from "@/shared/lib/assets.js";
+  import { isBannedByCovenants } from "@/features/roster/domain/filterOperators";
 
-  const { currentVersion } = useGameVersion();
+  const { currentVersion, coreCovenants } = useGameVersion();
 
   const props = defineProps({
     show: Boolean,
@@ -175,11 +176,13 @@
     return list.length > 0 ? list : ["协防干员"];
   };
 
-  /** 所属盟约全部被 Ban 时不可选（规程明确写了这条限制） */
-  const isBlocked = (name) => {
-    if (bannedCovenants.value.length === 0) return false;
-    return covenantOf(name).every((cov) => bannedCovenants.value.includes(cov));
-  };
+  /** 所属盟约全部被 Ban 时不可选，判定与干员池共用一套（口径随版本） */
+  const isBlocked = (name) =>
+    isBannedByCovenants(covenantOf(name), {
+      banned: bannedCovenants.value,
+      coreCovenants: coreCovenants.value,
+      strategy: currentVersion.value?.banStrategy ?? "core",
+    });
 
   const getSelectedTier = (name) => {
     if (selectedTierFive.value.includes(name)) {

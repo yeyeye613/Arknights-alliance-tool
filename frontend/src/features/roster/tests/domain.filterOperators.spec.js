@@ -1,7 +1,7 @@
 /**
  * 干员池筛选与 Ban 判定测试
  *
- * Ban 的两种策略（faction / covenant）过去埋在 PoolPanel 的模板组件里，
+ * Ban 的两种口径（core / all）过去埋在 PoolPanel 的模板组件里，
  * 只能靠 mount 组件 + 点击按钮间接验证；现在直接测纯函数。
  */
 import { describe, it, expect } from "vitest";
@@ -17,7 +17,6 @@ import { ADDITIONAL_GROUP, CORE_GROUP } from "@/data/versions.js";
 import { getCovenantsByGroup } from "@/entities/covenant";
 
 const guicheng = getGameVersion("guicheng");
-const mengyue = getGameVersion("mengyue");
 
 /** 用真实数据构造干员池，形状与 PoolPanel 里的 operatorPool 一致 */
 const poolOf = (version) =>
@@ -42,36 +41,103 @@ describe("isBannedByCovenants", () => {
     ).toBe(false);
   });
 
-  it("covenant 策略：全部盟约被 Ban 才隐藏", () => {
-    const ban = { banned: ["乌萨斯"], coreCovenants: CORE_COVENANTS };
-    // 折桠是「乌萨斯 + 不屈」，只 Ban 一个还留着不屈
-    expect(isBannedByCovenants(["乌萨斯", "不屈"], ban)).toBe(false);
-    expect(isBannedByCovenants(["乌萨斯"], ban)).toBe(true);
+  it("主盟约被 Ban 就隐藏，附加盟约还在也留不住", () => {
+    // 雪猎是「谢拉格 + 精准」，谢拉格被 Ban 就没了
+    expect(
+      isBannedByCovenants(["谢拉格", "精准"], {
+        banned: ["谢拉格"],
+        coreCovenants: CORE_COVENANTS,
+      }),
+    ).toBe(true);
   });
 
-  it("faction 策略：Ban 核心盟约即整阵营隐藏", () => {
-    const ban = {
-      banned: ["乌萨斯"],
-      strategy: "faction",
-      coreCovenants: CORE_COVENANTS,
-    };
-    expect(isBannedByCovenants(["乌萨斯", "不屈"], ban)).toBe(true);
+  it("多主盟约干员要全部主盟约被 Ban 才隐藏", () => {
+    // 规程里的锏同时属于谢拉格 / 卡西米尔 / 莱塔尼亚
+    const jian = ["谢拉格", "卡西米尔", "莱塔尼亚"];
+    const base = { coreCovenants: CORE_COVENANTS };
+    expect(isBannedByCovenants(jian, { ...base, banned: ["谢拉格"] })).toBe(
+      false,
+    );
+    expect(
+      isBannedByCovenants(jian, { ...base, banned: ["谢拉格", "卡西米尔"] }),
+    ).toBe(false);
+    expect(
+      isBannedByCovenants(jian, {
+        ...base,
+        banned: ["谢拉格", "卡西米尔", "莱塔尼亚"],
+      }),
+    ).toBe(true);
   });
 
-  it("faction 策略：附加盟约仍按全体被 Ban 才隐藏", () => {
-    const ban = {
-      banned: ["不屈"],
-      strategy: "faction",
-      coreCovenants: CORE_COVENANTS,
-    };
-    // 不屈不是核心盟约，单 Ban 它不影响「乌萨斯 + 不屈」的干员
+  it("只有附加盟约的干员要全部被 Ban 才隐藏", () => {
+    // 承曦格雷伊是「精准 + 灵巧」，没有主盟约
+    const base = { coreCovenants: CORE_COVENANTS };
+    expect(
+      isBannedByCovenants(["精准", "灵巧"], { ...base, banned: ["精准"] }),
+    ).toBe(false);
+    expect(
+      isBannedByCovenants(["精准", "灵巧"], {
+        ...base,
+        banned: ["精准", "灵巧"],
+      }),
+    ).toBe(true);
+  });
+
+  it("附加盟约单独被 Ban 不影响有主盟约的干员", () => {
+    const ban = { banned: ["不屈"], coreCovenants: CORE_COVENANTS };
     expect(isBannedByCovenants(["乌萨斯", "不屈"], ban)).toBe(false);
     expect(isBannedByCovenants(["不屈"], ban)).toBe(true);
   });
+});
 
-  it("盟约版缺省为 covenant 策略", () => {
-    expect(mengyue.banStrategy).toBeUndefined();
-    expect(guicheng.banStrategy).toBe("faction");
+describe("isBannedByCovenants / 盟约版口径", () => {
+  const all = { coreCovenants: CORE_COVENANTS, strategy: "all" };
+
+  it("主盟约与附加盟约都要 Ban 才隐藏", () => {
+    // 雪猎在盟约版是「谢拉格 + 精准」，规程下 Ban 谢拉格就没了，这里还留得住
+    expect(
+      isBannedByCovenants(["谢拉格", "精准"], { ...all, banned: ["谢拉格"] }),
+    ).toBe(false);
+    expect(
+      isBannedByCovenants(["谢拉格", "精准"], {
+        ...all,
+        banned: ["谢拉格", "精准"],
+      }),
+    ).toBe(true);
+  });
+
+  it("同一名干员在规程按主盟约判定，在盟约版按全部盟约判定", () => {
+    const ban = { banned: ["谢拉格"], coreCovenants: CORE_COVENANTS };
+    expect(isBannedByCovenants(["谢拉格", "精准"], ban)).toBe(true);
+    expect(isBannedByCovenants(["谢拉格", "精准"], { ...ban, strategy: "all" })).toBe(
+      false,
+    );
+  });
+
+  it("单盟约干员两种口径结果一致", () => {
+    const ban = { banned: ["卡西米尔"], coreCovenants: CORE_COVENANTS };
+    expect(isBannedByCovenants(["卡西米尔"], ban)).toBe(true);
+    expect(isBannedByCovenants(["卡西米尔"], { ...ban, strategy: "all" })).toBe(
+      true,
+    );
+  });
+
+  it("真实数据：Ban 谢拉格后雪猎在规程消失，在盟约下半仍可选", () => {
+    const mengyue = getGameVersion("mengyue");
+    const ban = (version) => ({
+      banned: ["谢拉格"],
+      coreCovenants: getCovenantsByGroup(version, CORE_GROUP),
+      strategy: version.banStrategy,
+    });
+
+    expect(
+      names(
+        filterOperators(poolOf(guicheng), EMPTY_POOL_FILTER, ban(guicheng), guicheng),
+      ),
+    ).not.toContain("雪猎");
+    expect(
+      names(filterOperators(poolOf(mengyue), EMPTY_POOL_FILTER, ban(mengyue), mengyue)),
+    ).toContain("雪猎");
   });
 });
 
@@ -184,16 +250,28 @@ describe("filterOperators", () => {
     expect(result).toEqual([]);
   });
 
-  it("faction 策略下 Ban 阵营会隐藏整个阵营的干员", () => {
+  it("faction 策略下 Ban 阵营会隐藏核心盟约全被 Ban 的干员", () => {
     const ban = {
       banned: ["乌萨斯"],
       strategy: "faction",
       coreCovenants: CORE_COVENANTS,
     };
     const result = names(filterOperators(pool, EMPTY_POOL_FILTER, ban, guicheng));
-    // 折桠的乌萨斯+不屈都不能让它留下
+    // 折桠只有乌萨斯一个核心盟约，Ban 掉就没了
     expect(result).not.toContain("折桠");
     expect(result).toContain("逻各斯");
+  });
+
+  it("faction 策略下多主盟约干员仍留在池里", () => {
+    const ban = {
+      banned: ["卡西米尔"],
+      strategy: "faction",
+      coreCovenants: CORE_COVENANTS,
+    };
+    const result = names(filterOperators(pool, EMPTY_POOL_FILTER, ban, guicheng));
+    // 薇薇安娜还有莱塔尼亚，锏还有谢拉格和莱塔尼亚
+    expect(result).toContain("薇薇安娜");
+    expect(result).toContain("锏");
   });
 
   it("covenant 策略下需要 Ban 掉全部盟约才隐藏", () => {

@@ -57,8 +57,8 @@ export const ADDITIONAL_GROUP = "additional";
  * @property {string} [badge]
  * @property {string} [desc]
  * @property {string} [source]
- * @property {"faction"|"covenant"} [banStrategy]
  * @property {number} [selfPickPerTier]
+ * @property {"core" | "all"} [banStrategy] - Ban 判定口径，缺省 core
  * @property {Record<string, any>} covenants
  * @property {Record<string, any>} operators
  * @property {Record<string, any>} [equipments]
@@ -72,8 +72,8 @@ export const ADDITIONAL_GROUP = "additional";
  * @property {Record<string, any>} [covenants]
  * @property {Record<string, any>} [operators]
  * @property {Record<string, any>} [equipments]
- * @property {"faction"|"covenant"} [banStrategy]
  * @property {number} [selfPickPerTier]
+ * @property {"core" | "all"} [banStrategy]
  */
 
 /** @type {VersionEntry[]} */
@@ -85,6 +85,7 @@ export const GAME_VERSIONS = [
     badge: "",
     desc: "2025-11 赛季，6 个核心盟约、96 名参战干员",
     source: "https://prts.wiki/w/卫戍协议：盟约/PRTS盟约记录",
+    banStrategy: "all",
     covenants: covenantsMengyueUp,
     operators: operatorsMengyueUp,
     equipments: equipmentsMengyueUp,
@@ -96,6 +97,7 @@ export const GAME_VERSIONS = [
     badge: "",
     desc: "2026-03 下半赛季，8 个核心盟约、115 名参战干员",
     source: "https://prts.wiki/w/卫戍协议：盟约_下半/PRTS盟约记录",
+    banStrategy: "all",
     covenants: covenantsMengyue,
     operators: operatorsMengyue,
     equipments: equipmentsMengyue,
@@ -107,9 +109,7 @@ export const GAME_VERSIONS = [
     badge: "NEW",
     desc: "2026-11 赛季，10 个核心盟约、143 名参战干员",
     source: "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录",
-    // 规程 Ban 规则：Ban 阵营 = 带该阵营的干员全部隐藏；
-    // 附加盟约仍按「全部盟约被 Ban 才隐藏」。「盟约」版缺省为 covenant 策略
-    banStrategy: "faction",
+    banStrategy: "core",
     covenants: covenantsGuicheng,
     operators: operatorsGuicheng,
     equipments: equipmentsGuicheng,
