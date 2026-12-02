@@ -17,7 +17,13 @@
       <VersionSwitch @change="handleVersionChange" />
     </header>
 
-    <main class="container">
+    <main v-if="currentVersionId === 'guicheng'" v-show="currentTab === TABS.RESEARCH.key" class="research-container">
+      <div class="tab-list">
+        <div v-for="tab in visibleTabs" :key="tab.key" class="tab-item" :class="{ active: currentTab === tab.key }" @click="currentTab = tab.key">{{ tab.label }}</div>
+      </div>
+      <ResearchPanel :key="currentVersionId" :operators="currentVersion.operators" />
+    </main>
+    <main v-show="currentTab !== TABS.RESEARCH.key" class="container">
       <div class="side-bar">
         <!-- 侧边栏选择功能 -->
         <div class="tab-list">
@@ -168,6 +174,7 @@
     useTeamStorage,
   } from "@/features/library";
   import { PoolPanel, TraitTooltip } from "@/features/roster";
+  import { ResearchPanel } from "@/features/research";
   import {
     ImportDialog,
     ShareDialog,
@@ -188,6 +195,7 @@
     POOL: { key: "pool", label: "干员池" },
     EQUIP: { key: "equip", label: "装备池" },
     TEAM: { key: "team", label: "我的编队" },
+    RESEARCH: { key: "research", label: "对局模拟" },
   };
   const currentTab = ref(TABS.POOL.key);
   const isPoolTab = computed(() => currentTab.value === TABS.POOL.key);
@@ -203,7 +211,8 @@
   /** 没有装备数据的版本不显示「装备池」标签 */
   const visibleTabs = computed(() =>
     Object.values(TABS).filter(
-      (tab) => tab.key !== TABS.EQUIP.key || hasEquipmentPool.value,
+      (tab) => (tab.key !== TABS.EQUIP.key || hasEquipmentPool.value) &&
+        (tab.key !== TABS.RESEARCH.key || currentVersionId.value === "guicheng"),
     ),
   );
 
@@ -257,6 +266,7 @@
 
   // 切到没有装备数据的版本时清空临时装备池，并退回干员池标签
   watch(currentVersionId, () => {
+    if (currentTab.value === TABS.RESEARCH.key && currentVersionId.value !== "guicheng") currentTab.value = TABS.POOL.key;
     if (!hasEquipmentPool.value) {
       clearStagedEquipments();
       if (isEquipTab.value) currentTab.value = TABS.POOL.key;
@@ -496,6 +506,15 @@
     flex: 1 1 auto;
     min-height: 0;
   }
+
+  .research-container {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: auto;
+    padding: 0 16px 16px;
+  }
+
+  .research-container > .tab-list { margin-bottom: 8px; }
 
   .side-bar {
     display: flex;

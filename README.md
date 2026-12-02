@@ -17,6 +17,7 @@
 - **装备**：独立装备池，每位干员两个槽；点选、拖拽、临时装备池三种装配方式，组合装与变形同构体会有提示。
 - **编队管理**：编队按合集归类保存与加载，加载其他赛季的编队会自动切换版本。
 - **分享**：自研二进制分享码，含版本、干员与装备，兼容 `ARKTEAM` / `ARKCOL` 旧码。
+- **规程对局模拟**：按回合研究买卖、升本、刷新、晋升、队友占池和最终站位；额外收入手动录入。商店概率权重可调整，默认值为实验参数。
 - **离线**：PWA 预缓存应用外壳，头像按需缓存；新版本只提示，由你决定何时刷新。
 
 ## 技术栈
@@ -54,7 +55,7 @@ frontend
 ├─ scripts/gen-codebook.mjs # 码表生成（只追加）
 └─ src
    ├─ app                  # 组合根 App.vue、入口 main.ts、全局样式、弹窗与提示
-   ├─ features             # game-version / roster / formation / covenants / equipment / library / sharing
+   ├─ features             # game-version / roster / formation / covenants / equipment / library / sharing / research
    ├─ entities             # 实体类型与数据访问器
    ├─ shared               # BaseModal、浮层控制器、图片地址
    ├─ infrastructure       # 存储键与读写、仓储、PWA
