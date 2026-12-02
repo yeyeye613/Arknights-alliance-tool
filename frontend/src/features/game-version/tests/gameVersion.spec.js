@@ -18,11 +18,12 @@ import SavedTeamsPanel from "@/features/library/components/SavedTeamsPanel.vue";
 import TeamPanel from "@/features/formation/components/TeamPanel.vue";
 
 describe("游戏版本数据", () => {
-  it("应包含盟约上半、盟约下半与规程三个版本", () => {
+  it("应保留规程初版并追加热更新版本", () => {
     expect(GAME_VERSIONS.map((v) => v.id)).toEqual([
       "mengyue-up",
       "mengyue",
       "guicheng",
+      "guicheng-12-02",
     ]);
     // 默认版本保持 mengyue：历史存档与分享码指向的是下半
     expect(DEFAULT_VERSION_ID).toBe("mengyue");

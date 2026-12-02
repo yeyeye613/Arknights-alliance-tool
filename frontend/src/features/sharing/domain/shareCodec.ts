@@ -41,7 +41,7 @@ const ESCAPE_REF = 8191;
 
 /** 版本号 → 字节。只允许在末尾追加，不要重排 */
 /** 版本字节的取值表，只允许追加：下标写进分享码，改动会让老码解析成别的赛季 */
-const VERSION_CODES: string[] = ["mengyue", "guicheng", "mengyue-up"];
+const VERSION_CODES: string[] = ["mengyue", "guicheng", "mengyue-up", "guicheng-12-02"];
 
 const TIERS = ["", "Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ", "Ⅶ", "Ⅷ", "Ⅸ", "Ⅹ", "Ⅺ", "Ⅻ"];
 const TIER_UNKNOWN = 13;

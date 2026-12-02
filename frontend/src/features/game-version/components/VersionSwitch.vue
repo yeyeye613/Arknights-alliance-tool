@@ -113,10 +113,12 @@
 
     .version-options {
       flex: 1;
+      flex-wrap: wrap;
     }
 
     .version-btn {
-      flex: 1;
+      flex: 1 1 calc(50% - 3px);
+      min-width: 0;
       justify-content: center;
       padding: 7px 8px;
       font-size: 12px;

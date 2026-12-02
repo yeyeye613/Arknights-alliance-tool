@@ -37,7 +37,7 @@
 
 ## 关键决策
 
-- **版本注册表驱动，不按赛季 fork 代码**。三个赛季的数据结构一致，差异集中在数据与 `selfPickPerTier` 这类字段。业务代码只读 `version.*`，不写 `if (version === "guicheng")`。
+- **版本注册表驱动，不按赛季 fork 代码**。各版本的数据结构一致，差异集中在数据与 `selfPickPerTier`、`supportsResearch` 这类字段。业务代码只读 `version.*`。
 - **不用 Pinia**。状态只有会话级（当前编队、弹窗）与持久级（已保存编队、版本偏好）两类，`ref` + 模块级单例够用。`useGameVersion` 是唯一真单例，其余在 `App.vue` 实例化一次后按需传参。
 - **无路由**。三块面板是同一屏内的标签页，切换不改 URL。代价是无法分享「某个面板」的链接，而分享的真实需求是编队内容，已由分享码覆盖。
 - **自研二进制分享码**。同一份 12 人编队，v1/v2 的 `JSON → deflate → base64` 要 179 字符，v3 的二进制 + 码表引用 + varint + Base62 是 40–50 字符。代价是码表顺序进协议，因此有「只追加」的铁律。
@@ -55,8 +55,9 @@
 | `mengyue-up` | 卫戍协议：盟约 | 96 | 18（6） | 43 |
 | `mengyue` | 卫戍协议：盟约 下半 | 115 | 23（8） | 56 |
 | `guicheng` | 卫戍协议·规程 | 143 | 26（10） | 70 |
+| `guicheng-12-02` | 卫戍协议·规程 12.02 更新后 | 144 | 26（10） | 70 |
 
-三个赛季的干员池、盟约表、装备表互不通用。`mengyue` 是默认版本：历史存档与分享码都按它解释，改名会让这些数据指向错的赛季。
+三个赛季、四个版本的干员池、盟约表、装备表按版本隔离。规程热更新通过 `data/guichengHotfix.js` 在 11.08 初版上叠加变化，不修改 `guicheng` 的数据；自选候选池复用初版的势力归属，依据是更新资料未给出该部分变动。`mengyue` 是默认版本：历史存档与分享码都按它解释，改名会让这些数据指向错的赛季。12.02 的逐项变更见 [热更新数据](rules/guicheng-2026-12-02.md)。
 
 Ban 判定有两套口径，由版本的 `banStrategy` 决定（实现在 `isBannedByCovenants`）：
 
@@ -70,6 +71,7 @@ Ban 判定有两套口径，由版本的 `banStrategy` 决定（实现在 `isBan
 | `operators.<id>.json` | 键为干员名，值 `{ tier, covenants[], traits[] }`；`tier` 取 `Ⅰ`–`Ⅵ` |
 | `covenants.<id>.json` | 键为盟约名，值 `{ name, group, activateCount, effects[] }`；`group` 是 `core` / `additional`，阵营与盟约两组筛选项都由它推导 |
 | `equipment.<id>.json` | 键为装备名，值 `{ tier, price, base, advanced, desc, morph?, combo?, parts? }` |
+| `guichengHotfix.js` | 12.02 规程热更新差量；只覆盖变化的盟约效果、干员和装备，初版 JSON 不变 |
 | `selfOperatorPool.json` | 自选候选池 157 条，每条按赛季存好盟约 |
 | `opCodebook.json` / `equipCodebook.json` | 纯字符串数组，下标即分享码里的码值 |
 
@@ -100,7 +102,7 @@ Ban 判定有两套口径，由版本的 `banStrategy` 决定（实现在 `isBan
 ```text
 头部  1B  0xc0 | 类型（0xd0 | 类型 表示携带装备）
 标志  1B  bit0 已 deflate，bit1 带版本
-版本  1B  VERSION_CODES 下标（mengyue 0 / guicheng 1 / mengyue-up 2）
+版本  1B  VERSION_CODES 下标（mengyue 0 / guicheng 1 / mengyue-up 2 / guicheng-12-02 3）
 载荷     单编队 1：name(string) → count(varint) → Operator…
          合集   2：name(string) → teamCount(varint) → Team…
 ```

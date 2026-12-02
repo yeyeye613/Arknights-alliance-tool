@@ -20,6 +20,11 @@ import equipmentsMengyue from "@/data/equipment.mengyue.json";
 import covenantsGuicheng from "@/data/covenants.guicheng.json";
 import operatorsGuicheng from "@/data/operators.guicheng.json";
 import equipmentsGuicheng from "@/data/equipment.guicheng.json";
+import {
+  covenantsGuichengHotfix,
+  operatorsGuichengHotfix,
+  equipmentGuichengHotfix,
+} from "@/data/guichengHotfix.js";
 import selfOperatorPool from "@/data/selfOperatorPool.json";
 import {
   getMorphCovenant,
@@ -59,6 +64,8 @@ export const ADDITIONAL_GROUP = "additional";
  * @property {string} [source]
  * @property {number} [selfPickPerTier]
  * @property {"core" | "all"} [banStrategy] - Ban 判定口径，缺省 core
+ * @property {string} [selfOperatorPoolId] - 自选候选池复用的版本 id
+ * @property {boolean} [supportsResearch]
  * @property {Record<string, any>} covenants
  * @property {Record<string, any>} operators
  * @property {Record<string, any>} [equipments]
@@ -74,6 +81,7 @@ export const ADDITIONAL_GROUP = "additional";
  * @property {Record<string, any>} [equipments]
  * @property {number} [selfPickPerTier]
  * @property {"core" | "all"} [banStrategy]
+ * @property {string} [selfOperatorPoolId]
  */
 
 /** @type {VersionEntry[]} */
@@ -104,15 +112,30 @@ export const GAME_VERSIONS = [
   },
   {
     id: "guicheng",
-    label: "卫戍协议·规程",
-    shortLabel: "规程",
-    badge: "NEW",
-    desc: "2026-11 赛季，10 个核心盟约、143 名参战干员",
+    label: "卫戍协议·规程（更新前）",
+    shortLabel: "规程·11.08",
+    badge: "",
+    desc: "2026-11-08 初版，12.02 热更新前，10 个核心盟约、143 名参战干员",
     source: "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录",
     banStrategy: "core",
+    supportsResearch: true,
     covenants: covenantsGuicheng,
     operators: operatorsGuicheng,
     equipments: equipmentsGuicheng,
+  },
+  {
+    id: "guicheng-12-02",
+    label: "卫戍协议·规程（12.02 更新后）",
+    shortLabel: "规程·12.02",
+    badge: "NEW",
+    desc: "2026-12-02 热更新后，10 个核心盟约、144 名参战干员",
+    source: "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录",
+    banStrategy: "core",
+    supportsResearch: true,
+    selfOperatorPoolId: "guicheng",
+    covenants: covenantsGuichengHotfix,
+    operators: operatorsGuichengHotfix,
+    equipments: equipmentGuichengHotfix,
   },
 ];
 
@@ -175,7 +198,7 @@ export function getOperatorCovenants(name, version) {
   if (!versionId) {
     return [];
   }
-  return SELF_OPS[key]?.covenants?.[versionId] ?? [];
+  return SELF_OPS[key]?.covenants?.[version.selfOperatorPoolId ?? versionId] ?? [];
 }
 
 /**

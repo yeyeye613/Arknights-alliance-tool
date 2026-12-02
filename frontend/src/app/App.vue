@@ -17,7 +17,7 @@
       <VersionSwitch @change="handleVersionChange" />
     </header>
 
-    <main v-if="currentVersionId === 'guicheng'" v-show="currentTab === TABS.RESEARCH.key" class="research-container">
+    <main v-if="currentVersion.supportsResearch" v-show="currentTab === TABS.RESEARCH.key" class="research-container">
       <div class="tab-list">
         <div v-for="tab in visibleTabs" :key="tab.key" class="tab-item" :class="{ active: currentTab === tab.key }" @click="currentTab = tab.key">{{ tab.label }}</div>
       </div>
@@ -212,7 +212,7 @@
   const visibleTabs = computed(() =>
     Object.values(TABS).filter(
       (tab) => (tab.key !== TABS.EQUIP.key || hasEquipmentPool.value) &&
-        (tab.key !== TABS.RESEARCH.key || currentVersionId.value === "guicheng"),
+        (tab.key !== TABS.RESEARCH.key || currentVersion.value.supportsResearch),
     ),
   );
 
@@ -266,7 +266,7 @@
 
   // 切到没有装备数据的版本时清空临时装备池，并退回干员池标签
   watch(currentVersionId, () => {
-    if (currentTab.value === TABS.RESEARCH.key && currentVersionId.value !== "guicheng") currentTab.value = TABS.POOL.key;
+    if (currentTab.value === TABS.RESEARCH.key && !currentVersion.value.supportsResearch) currentTab.value = TABS.POOL.key;
     if (!hasEquipmentPool.value) {
       clearStagedEquipments();
       if (isEquipTab.value) currentTab.value = TABS.POOL.key;

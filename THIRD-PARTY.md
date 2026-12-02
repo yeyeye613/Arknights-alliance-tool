@@ -10,9 +10,9 @@
 
 ## 游戏数据
 
-位置：`frontend/src/data/*.json`、`equipment.js`、`versions.js`。
+位置：`frontend/src/data/*.json`、`equipment.js`、`guichengHotfix.js`、`versions.js`。
 
-来源：[PRTS 明日方舟中文 Wiki](https://prts.wiki) 的[卫戍协议：盟约](https://prts.wiki/w/卫戍协议：盟约)与[卫戍协议·规程 / PRTS盟约记录](https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录)。
+来源：[PRTS 明日方舟中文 Wiki](https://prts.wiki) 的[卫戍协议：盟约](https://prts.wiki/w/卫戍协议：盟约)与[卫戍协议·规程 / PRTS盟约记录](https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录)。规程 12.02 热更新差量据喵宇404的本地数据对比图整理，逐项范围见 [热更新数据](docs/rules/guicheng-2026-12-02.md)。
 
 处理方式：页面表格转为 JSON，字段重命名为 camelCase，删去与本工具无关的列。干员名称、职业、星级、盟约归属、装备价格等字段取自页面表格，未重新计算；效果描述与装备风味文本按原文保留。
 

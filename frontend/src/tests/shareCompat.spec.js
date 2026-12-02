@@ -116,6 +116,14 @@ describe("v3 分享码快照", () => {
     expect(parsed.ops).toEqual(["银灰", "艾雅法拉"]);
   });
 
+  it("规程热更新的新增干员与版本号可往返", () => {
+    const data = { name: "热更新队", team: [{ name: "镜匠" }, { name: "截云" }] };
+    const code = encodeTeam(data, "guicheng-12-02");
+    const parsed = parseCode(code);
+    expect(parsed.g).toBe("guicheng-12-02");
+    expect(parsed.ops).toEqual(["镜匠", "截云"]);
+  });
+
   it("带装备的快照串保留装备且不带多余字段", () => {
     const parsed = parseCode(FIXTURES.withEquipment.code);
     // 含装备的码里，没有装备的干员解出来是空数组（线格式统一，还原时会被剥掉）
