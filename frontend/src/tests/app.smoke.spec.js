@@ -20,7 +20,6 @@ describe("App 冒烟测试", () => {
     expect(names.length).toBe(144);
     expect(names).toContain("拜松");
     expect(names).toContain("镜匠");
-    expect(wrapper.findAll(".tab-item").some((tab) => tab.text() === "对局模拟")).toBe(true);
 
     // 选中干员后盟约栏按规程数据渲染
     await wrapper.find(".search-input").setValue("拜松");

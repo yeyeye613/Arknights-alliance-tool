@@ -1,6 +1,6 @@
 # 架构
 
-纯前端单页应用：没有后端与账号，业务数据是打包进产物的 JSON，用户数据（编队、合集、偏好、自选干员）只存在浏览器 `localStorage`，跨设备交流靠自研分享码。部署为 GitHub Pages 静态站点，子路径 `/Arknights-alliance-tool/`；无路由，面板靠标签页切换。
+纯前端单页应用：没有后端与账号，业务数据是打包进产物的 JSON，用户数据（编队、合集、偏好、自选干员）只存在浏览器 `localStorage`，跨设备交流靠自研分享码。部署为 GitHub Pages 静态站点，子路径 `/Arknights-alliance-tool/`；无路由，三块面板靠标签页切换。
 
 ## 目录
 
@@ -13,7 +13,7 @@
 | `infrastructure` | 与浏览器打交道：存储键、读写封装、仓储、Service Worker |
 | `data` | 版本注册表 `versions.js`、装备数据访问、各赛季数据集与码表 |
 
-八个 feature：`game-version` → `equipment` → `covenants` → `roster` → `formation`，加 `library`、`sharing`、`research`。前者是允许的依赖方向，无环。`research` 的规则计算在 `domain/simulation.js`，页面状态与操作由 `ResearchPanel.vue` 协调；当前模拟状态不写入浏览器存储。
+七个 feature：`game-version` → `equipment` → `covenants` → `roster` → `formation`，加 `library`、`sharing`。前者是允许的依赖方向，无环。
 
 ## 分层规则
 
@@ -37,7 +37,7 @@
 
 ## 关键决策
 
-- **版本注册表驱动，不按赛季 fork 代码**。各版本的数据结构一致，差异集中在数据与 `selfPickPerTier`、`supportsResearch` 这类字段。业务代码只读 `version.*`。
+- **版本注册表驱动，不按赛季 fork 代码**。各版本的数据结构一致，差异集中在数据与 `selfPickPerTier` 这类字段。业务代码只读 `version.*`。
 - **不用 Pinia**。状态只有会话级（当前编队、弹窗）与持久级（已保存编队、版本偏好）两类，`ref` + 模块级单例够用。`useGameVersion` 是唯一真单例，其余在 `App.vue` 实例化一次后按需传参。
 - **无路由**。三块面板是同一屏内的标签页，切换不改 URL。代价是无法分享「某个面板」的链接，而分享的真实需求是编队内容，已由分享码覆盖。
 - **自研二进制分享码**。同一份 12 人编队，v1/v2 的 `JSON → deflate → base64` 要 179 字符，v3 的二进制 + 码表引用 + varint + Base62 是 40–50 字符。代价是码表顺序进协议，因此有「只追加」的铁律。

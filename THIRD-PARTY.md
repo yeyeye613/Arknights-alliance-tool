@@ -5,7 +5,7 @@
 | 内容 | 位置 | 权利人 |
 | --- | --- | --- |
 | 游戏数据 | `frontend/src/data/` | 上海鹰角网络科技有限公司及其关联公司 |
-| 游戏图像 | `frontend/public/resource/image/`、`frontend/public/resource/battlefields/` | 上海鹰角网络科技有限公司及其关联公司 |
+| 游戏图像 | `frontend/public/resource/image/` | 上海鹰角网络科技有限公司及其关联公司 |
 | PRTS 整理性内容 | 数据条目中的分类与层级划分 | PRTS 编辑者（CC BY-NC-SA 4.0） |
 
 ## 游戏数据
@@ -20,7 +20,7 @@
 
 ## 游戏图像
 
-位置：`frontend/public/resource/image/` 中含干员头像、职业图标、装备图标、盟约与活动图标；`frontend/public/resource/battlefields/` 中含规程战场地图。地图素材来自 [PRTS 规程战场一览](https://prts.wiki/w/卫戍协议·规程/战场一览)。
+位置：`frontend/public/resource/image/`，共 462 个文件，含干员头像、职业图标、装备图标、盟约与活动图标。
 
 版权：归上海鹰角网络科技有限公司及其关联公司。PRTS 仅作托管，不主张权利，也无权转授。
 

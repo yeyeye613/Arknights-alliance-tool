@@ -65,7 +65,6 @@ export const ADDITIONAL_GROUP = "additional";
  * @property {number} [selfPickPerTier]
  * @property {"core" | "all"} [banStrategy] - Ban 判定口径，缺省 core
  * @property {string} [selfOperatorPoolId] - 自选候选池复用的版本 id
- * @property {boolean} [supportsResearch]
  * @property {Record<string, any>} covenants
  * @property {Record<string, any>} operators
  * @property {Record<string, any>} [equipments]
@@ -118,7 +117,6 @@ export const GAME_VERSIONS = [
     desc: "2026-11-08 初版，12.02 热更新前，10 个核心盟约、143 名参战干员",
     source: "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录",
     banStrategy: "core",
-    supportsResearch: true,
     covenants: covenantsGuicheng,
     operators: operatorsGuicheng,
     equipments: equipmentsGuicheng,
@@ -131,7 +129,6 @@ export const GAME_VERSIONS = [
     desc: "2026-12-02 热更新后，10 个核心盟约、144 名参战干员",
     source: "https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录",
     banStrategy: "core",
-    supportsResearch: true,
     selfOperatorPoolId: "guicheng",
     covenants: covenantsGuichengHotfix,
     operators: operatorsGuichengHotfix,
