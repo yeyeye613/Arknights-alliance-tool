@@ -13,7 +13,14 @@
 | `infrastructure` | 与浏览器打交道：存储键、读写封装、仓储、Service Worker |
 | `data` | 版本注册表 `versions.js`、装备数据访问、各赛季数据集与码表 |
 
-八个 feature：`game-version` → `equipment` → `covenants` → `roster` → `formation`，加 `library`、`sharing`、`research`。前者是允许的依赖方向，无环。`research` 的规则计算在 `domain/simulation.js`，页面状态与操作由 `ResearchPanel.vue` 协调；当前模拟状态不写入浏览器存储。
+八个 feature：`game-version` → `equipment` → `covenants` → `roster` → `formation`，加 `library`、`sharing`、`research`。前者是允许的依赖方向，无环。`research` 的商店规则在 `domain/simulation.js`，常规战场地形在 `domain/battlefields.js`；`useSimulation` 管理运营状态，`ResearchPanel.vue` 组合操作区与研究侧栏，`BattlefieldBoard.vue` 处理格位选择和拖放。当前模拟状态不写入浏览器存储。
+
+### 对局模拟
+
+- 商店使用简化模型：从阶数不超过商店等级且有公共池余量的干员中，按干员名称等概率抽取。己方、队友及同批商店卡牌共同占池；不使用游戏实际阶数概率表。
+- 一至六级商店的干员栏位数依次为 3、4、4、5、6、6，另固定增加一个装备栏。装备按名称等概率抽取，阶数不超过商店等级，按当前版本数据标价；装备不计入干员公共池。购买后进入本局装备包，装备效果不自动结算。
+- 奇迹层数手动录入，达到 100 层后刷新最右侧干员栏限定为当前商店阶数。先预留该栏，再抽普通栏；本阶池耗尽时保底栏留空。冻结跨回合保留原卡牌位置与装备，只补空位，随后解除冻结。
+- 干员站位使用零起始整数格坐标 `x` / `y`，未部署时省略；`direction` 为上、右、下、左的索引。地图、装置和占位限制在部署交互中校验；切换地图后干员返回整备区。地图仅覆盖常规场地，暂不校验地面 / 高台职业限制，不模拟战斗。
 
 ## 分层规则
 
@@ -155,4 +162,4 @@ Ban 判定有两套口径，由版本的 `banStrategy` 决定（实现在 `isBan
 - **编队交互**（未开工）：`SaveTeamDialog` 的提交取工作区内容，只想改名也会覆盖存档的阵容，且 `updateTeam` 重写 `createTime`、没有非空校验。计划拆成加载 / 重命名 / 更新 / 另存为，加 `updateTime`。同时：卡片动作要先进「编辑模式」才可见；「移动」用 `prompt()` 输合集名，拼错会静默新建空合集；合集不能改名或删除；删除编队、清空编队、加载覆盖工作区都没有确认；上限手填 1–20 且不持久化，改小直接截断无提示；干员卡看不出已入队几次。
 - **S11 渐进类型化**：`vue-tsc` 只查 `.ts`，14 个 composable 仍是 `.js`、24 个 SFC 不带 `lang="ts"`。起手前先按 `docs/archive/debt-plan.md §3` 重测错误数，再按「错误数 × churn」逐个处理。
 - **`PoolPanel` 的只读 computed 绑定**：`v-model="filteredPool"` 拖拽时触发「computed is readonly」告警，改 `:model-value` 即可。
-- **对局运营模拟与策略轴**：阵容构筑已完成，剩下商店刷新、招募概率、资金与等级、敌人与站位、策略轴记录。详细需求整理不入库，只在本地 `tmp/` 留一份。
+- **对局研究扩展**：已实现基础商店、资金与等级、队友占池、常规格位部署和操作记录；战斗模拟、策略分支及策略存档尚未实现。详细需求整理不入库，只在本地 `tmp/` 留一份。

@@ -21,7 +21,7 @@
       <div class="tab-list">
         <div v-for="tab in visibleTabs" :key="tab.key" class="tab-item" :class="{ active: currentTab === tab.key }" @click="currentTab = tab.key">{{ tab.label }}</div>
       </div>
-      <ResearchPanel :key="currentVersionId" :operators="currentVersion.operators" />
+      <ResearchPanel :key="currentVersionId" :operators="currentVersion.operators" :equipments="currentVersion.equipments" />
     </main>
     <main v-show="currentTab !== TABS.RESEARCH.key" class="container">
       <div class="side-bar">
@@ -510,8 +510,9 @@
   .research-container {
     flex: 1 1 auto;
     min-height: 0;
+    display: flex;
+    flex-direction: column;
     overflow: auto;
-    padding: 0 16px 16px;
   }
 
   .research-container > .tab-list { margin-bottom: 8px; }
@@ -609,6 +610,7 @@
   }
 
   @media (max-width: 1024px) {
+    .research-container { overflow: visible; flex: none; }
     /* 平板/手机恢复整页滚动 */
     .arknights-tool {
       height: auto;
