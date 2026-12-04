@@ -9,6 +9,10 @@ describe("App 冒烟测试", () => {
     // 三个赛季、四个版本：按钮用短名，完整名称显示在副标题里
     const buttons = wrapper.findAll(".version-btn");
     expect(buttons.map((btn) => btn.text())).toEqual(["盟约 上", "盟约 下", "规程·11.08", "规程·12.02NEW"]);
+    expect(wrapper.find(".app-subtitle").text()).toContain("卫戍协议·规程（12.02 更新后）");
+    expect(wrapper.find(".version-btn.active").text()).toContain("12.02");
+
+    await buttons.find((btn) => btn.text() === "盟约 下").trigger("click");
     expect(wrapper.find(".app-subtitle").text()).toContain("卫戍协议：盟约 下半");
 
     const guichengBtn = buttons.find((btn) => btn.text().includes("12.02"));

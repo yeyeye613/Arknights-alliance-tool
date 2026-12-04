@@ -91,6 +91,13 @@ describe("规程对局操作", () => {
     expect(wrapper.find(".equipment-card").text()).toContain("还差 1 资金");
     expect(wrapper.find(".equipment-inventory").text()).toBe("");
   });
+  it("研究侧栏保留策略轴、队友和概率入口，不再包含盟约页", () => {
+    const wrapper = setup();
+    expect(wrapper.find("#research-tab-history").exists()).toBe(true);
+    expect(wrapper.find("#research-tab-teammates").exists()).toBe(true);
+    expect(wrapper.find("#research-tab-probability").exists()).toBe(true);
+    expect(wrapper.find("#research-tab-effects").exists()).toBe(false);
+  });
   it("晋升保留站位，选择免费奖励后关闭奖励弹窗", async () => {
     const wrapper = setup();
     const dialog = wrapper.find(".reward-dialog").element;

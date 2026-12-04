@@ -65,7 +65,11 @@
       @close="closeEquipmentPicker"
     />
 
-    <ActiveEffectsList :active-cov-list="activeCovList" />
+    <ActiveEffectsList
+      :key="currentVersion.id"
+      :active-cov-list="activeCovList"
+      :version-id="currentVersion.id"
+    />
   </section>
 </template>
 
