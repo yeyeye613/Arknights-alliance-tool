@@ -14,6 +14,8 @@
 
 来源：[PRTS 明日方舟中文 Wiki](https://prts.wiki) 的[卫戍协议：盟约](https://prts.wiki/w/卫戍协议：盟约)与[卫戍协议·规程 / PRTS盟约记录](https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录)。规程 12.02 热更新差量据喵宇404的本地数据对比图整理，逐项范围见 [热更新数据](docs/rules/guicheng-2026-12-02.md)。
 
+编队面板的策略替换效果参考用户提供的《S.W.E.E.P.策略报告》文本；策略数值未用于战斗模拟。
+
 处理方式：页面表格转为 JSON，字段重命名为 camelCase，删去与本工具无关的列。干员名称、职业、星级、盟约归属、装备价格等字段取自页面表格，未重新计算；效果描述与装备风味文本按原文保留。
 
 `frontend/src/features/research/domain/battlefields.js` 的常规战场格位，参考 memo_makura 的[卫戍协议·规程阵容编辑器](https://www.bilibili.com/toy/weishu-lineup/index.html)公开地图数据，并与仓库已有的 PRTS 地图图像核对。仅整理地形与装置位置事实，重新编码为本项目的地形表；未复制参考页面的程序或界面素材。游戏地图及地形内容的权利仍归鹰角，参考工具未声明向本项目授予许可。
