@@ -317,7 +317,7 @@ describe("页面整合", () => {
     await nextTick();
 
     // 点击干员池第一个干员
-    await wrapper.find(".pool-grid .add-operator").trigger("click");
+    await wrapper.find(".pool-grid .op-unit").trigger("click");
     await nextTick();
 
     // 切到装备池页面

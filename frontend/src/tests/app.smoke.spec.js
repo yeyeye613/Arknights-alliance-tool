@@ -28,7 +28,7 @@ describe("App 冒烟测试", () => {
 
     // 选中干员后盟约栏按规程数据渲染
     await wrapper.find(".search-input").setValue("拜松");
-    await wrapper.find(".pool-grid .add-operator").trigger("click");
+    await wrapper.find(".pool-grid .op-unit").trigger("click");
 
     const covNames = wrapper.findAll(".cov-item").map((item) => item.text());
     expect(covNames.join(" ")).toContain("炎");
@@ -42,7 +42,7 @@ describe("App 冒烟测试", () => {
     const click = async (scope, label) => scope.findAll("button").find(b => b.text() === label).trigger("click");
     const openLibrary = async () => wrapper.findAll(".side-bar .tab-item").find(t => t.text() === "我的编队").trigger("click");
     try {
-      await wrapper.find(".add-operator").trigger("click");
+      await wrapper.find(".pool-grid .op-unit").trigger("click");
       await click(wrapper, "清空");
       await click(wrapper, "撤销");
       expect(wrapper.findAll(".team-grid .op-unit")).toHaveLength(1);
@@ -57,7 +57,7 @@ describe("App 冒烟测试", () => {
       await click(wrapper.find(".modal-content"), "保存");
       expect(JSON.parse(localStorage.getItem(key)).map(item => item.name)).toEqual(["新名字", "草稿"]);
       expect(wrapper.find(".team-grid").text()).toContain("拜松");
-      await wrapper.find(".add-operator").trigger("click");
+      await wrapper.find(".pool-grid .op-unit").trigger("click");
       await click(wrapper, "保存修改");
       expect(JSON.parse(localStorage.getItem(key))[0].team).toHaveLength(2);
       await click(wrapper, "另存为");

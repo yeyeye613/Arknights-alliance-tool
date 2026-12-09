@@ -39,7 +39,7 @@
         </div>
 
         <PoolPanel
-          v-if="isPoolTab" :team="team" :team-limit="teamLimit"
+          v-if="isPoolTab"
           @add-to-team="handleAddToTeam"
           @notify="showTempMessage"
         />

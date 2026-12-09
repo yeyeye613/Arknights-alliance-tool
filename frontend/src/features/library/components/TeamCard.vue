@@ -2,10 +2,6 @@
   <div class="saved-team-item">
     <div class="team-preview">
       <span class="team-name">{{ team.name }}</span>
-      <small
-        >{{ versionLabel }} · {{ team.team.length }} 人 ·
-        {{ equipmentCount }} 件装备</small
-      >
       <small v-if="team.updateTime || team.createTime"
         >更新于 {{ team.updateTime || team.createTime }}</small
       >
@@ -36,8 +32,9 @@
       >
         分享
       </button>
-      <details>
-        <summary aria-label="更多编队操作">⋯</summary>
+      <button type="button" class="action-btn more-btn" :popovertarget="menuId"
+        aria-label="更多编队操作" @click="positionMenu">⋯</button>
+      <div ref="menu" :id="menuId" popover="auto" class="action-menu" @click="menu.hidePopover?.()">
         <button
           type="button"
           class="action-btn edit-btn"
@@ -62,13 +59,13 @@
         >
           删除
         </button>
-      </details>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-  import { computed } from "vue";
+  import { computed, ref, useId } from "vue";
 
   import { getAvatarUrl } from "@/shared/lib/assets.js";
 
@@ -81,17 +78,20 @@
   const props = defineProps({
     /** 已保存编队：{ name, team: [{ id, avatar }], version? } */
     team: { type: Object, required: true },
-    versionLabel: String,
   });
 
   const emit = defineEmits(["load", "share", "edit", "move", "remove"]);
 
-  const equipmentCount = computed(() =>
-    props.team.team.reduce(
-      (count, op) => count + (op.equipments?.length || 0),
-      0,
-    ),
-  );
+  const menuId = useId();
+  const menu = ref(null);
+  function positionMenu(event) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const style = menu.value.style;
+    style.right = Math.max(4, document.documentElement.clientWidth - rect.right) + "px";
+    const above = window.innerHeight - rect.bottom < 145;
+    style.top = above ? "auto" : rect.bottom + 4 + "px";
+    style.bottom = above ? window.innerHeight - rect.top + 4 + "px" : "auto";
+  }
   const previewOperators = computed(() => (props.team.team || []).slice(0, 9));
 </script>
 
@@ -161,10 +161,19 @@
     font-weight: 500;
   }
 
-  summary {
-    cursor: pointer;
-    padding: 5px;
+  .action-menu {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    padding: 4px;
+    min-width: 6rem;
+    background: #252525;
+    color: #eee;
+    border: 1px solid #555;
+    border-radius: 6px;
+    box-shadow: 0 4px 16px #0008;
   }
+  .action-menu .action-btn { display: block; width: 100%; color: inherit; text-align: left; padding: 7px 12px; font-size: 14px; }
   .team-actions {
     display: flex;
     gap: 6px;

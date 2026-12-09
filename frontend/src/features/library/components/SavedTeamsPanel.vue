@@ -3,12 +3,6 @@
     <div class="saved-teams-header">
       <h3>已保存编队</h3>
       <div class="header-actions">
-        <input
-          v-model.trim="query"
-          type="search"
-          placeholder="搜索编队名称"
-          aria-label="搜索编队名称"
-        />
         <button
           type="button"
           @click.stop="showImportModal"
@@ -20,6 +14,7 @@
       </div>
     </div>
 
+    <input v-model.trim="query" class="team-search" type="search" placeholder="搜索编队" aria-label="搜索编队名称" />
     <div class="saved-teams-list">
       <div
         v-for="view in collectionViews"
@@ -58,7 +53,6 @@
             v-for="entry in view.teams"
             :key="entry.teamIndex"
             :team="entry.team"
-            :version-label="getGameVersion(currentVersionId).shortLabel"
             @load="loadTeam(entry.team)"
             @share="shareTeam(entry.team)"
             @edit="editTeam(entry.team, view.collection.name, entry.teamIndex)"
@@ -88,7 +82,6 @@
             v-for="entry in savedTeamsView"
             :key="entry.index"
             :team="entry.team"
-            :version-label="getGameVersion(currentVersionId).shortLabel"
             @load="loadTeam(entry.team)"
             @share="shareTeam(entry.team)"
             @edit="editTeam(entry.team, null, entry.index)"
@@ -141,7 +134,7 @@
 <script setup>
   import { computed, ref } from "vue";
   import BaseModal from "@/shared/components/BaseModal.vue";
-  import { DEFAULT_VERSION_ID, getGameVersion } from "@/data/versions.js";
+  import { DEFAULT_VERSION_ID } from "@/data/versions.js";
   import { resolveTeamVersionId } from "@/features/formation";
   import TeamCard from "@/features/library/components/TeamCard.vue";
 
@@ -254,6 +247,20 @@
 </script>
 
 <style scoped>
+  .team-search {
+    display: block;
+    box-sizing: border-box;
+    width: min(100%, 18rem);
+    align-self: flex-start;
+    margin: 0 auto 12px 0;
+    padding: 8px 12px;
+    color: #eee;
+    background: #202020;
+    border: 1px solid #484848;
+    border-radius: 6px;
+    font: inherit;
+  }
+  .team-search:focus-visible { outline: 2px solid #ffcf00; outline-offset: 1px; }
   .saved-teams-header {
     display: flex;
     justify-content: space-between;

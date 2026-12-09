@@ -39,7 +39,7 @@
           :alt="equippedNames[slot - 1]"
           @error="handleImgError"
         />
-        <span v-else>＋</span>
+        <span v-else class="empty-slot-mark">＋</span>
       </button>
     </div>
   </OperatorCard>
@@ -124,6 +124,8 @@
       border-color 0.15s,
       transform 0.15s;
   }
+
+  .empty-slot-mark { opacity: 0.35; }
 
   .equip-slot img {
     width: 100%;
