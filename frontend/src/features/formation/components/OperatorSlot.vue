@@ -23,25 +23,27 @@
       ×
     </button>
 
-    <div v-if="showSlots" class="equip-badges">
-      <button
-        v-for="slot in 2"
-        :key="slot"
-        class="equip-slot"
-        :class="{ 'equip-badge': equippedNames[slot - 1] }"
-        :title="equippedNames[slot - 1] || '空装备槽'"
-        :aria-label="op.name + ' 装备槽 ' + slot"
-        @click.stop="emit('slot', slot - 1)"
-      >
-        <img
-          v-if="equippedNames[slot - 1]"
-          :src="getEquipmentIconUrl(equippedNames[slot - 1])"
-          :alt="equippedNames[slot - 1]"
-          @error="handleImgError"
-        />
-        <span v-else class="empty-slot-mark">＋</span>
-      </button>
-    </div>
+    <template #equipment>
+      <div v-if="showSlots" class="equip-badges">
+        <button
+          v-for="slot in 2"
+          :key="slot"
+          class="equip-slot"
+          :class="{ 'equip-badge': equippedNames[slot - 1] }"
+          :title="equippedNames[slot - 1] || '空装备槽'"
+          :aria-label="op.name + ' 装备槽 ' + slot"
+          @click.stop="emit('slot', slot - 1)"
+        >
+          <img
+            v-if="equippedNames[slot - 1]"
+            :src="getEquipmentIconUrl(equippedNames[slot - 1])"
+            :alt="equippedNames[slot - 1]"
+            @error="handleImgError"
+          />
+          <span v-else class="empty-slot-mark">＋</span>
+        </button>
+      </div>
+    </template>
   </OperatorCard>
 </template>
 
@@ -53,7 +55,7 @@
   import { getEquipmentIconUrl, handleImgError } from "@/shared/lib/assets.js";
 
   /**
-   * 编队槽位：在 OperatorCard 上叠加「删除按钮 + 装备角标 + 拖放」。
+   * 编队槽位：提供移除、装备槽与拖放操作。
    *
    * 拖拽与悬停一律以事件上抛，载荷解析与装配规则仍在 TeamPanel / domain；
    * 本组件不认识 equipToOperator，也不认识 props.team。
@@ -101,10 +103,9 @@
   }
 
   .equip-badges {
-    position: absolute;
-    left: 3px;
-    bottom: 3px;
     display: flex;
+    justify-content: center;
+    margin-top: 4px;
     gap: 2px;
     pointer-events: none;
   }
@@ -146,8 +147,6 @@
     }
 
     .equip-badges {
-      left: 2px;
-      bottom: 2px;
       gap: 3px;
     }
 

@@ -22,7 +22,7 @@
       >
         自选
       </span>
-      <!-- 编队槽位在此塞删除按钮与装备角标 -->
+      <!-- 头像上的操作按钮 -->
       <slot />
     </div>
 
@@ -33,6 +33,7 @@
     >
       {{ tier }}
     </span>
+    <slot name="equipment" />
   </div>
 </template>
 
