@@ -83,13 +83,14 @@ export function traitLayerChanges(unit, trait, context) {
     // 并列时按当前版本盟约顺序选择，避免同一次效果给多个盟约叠层。
     const name = names.find((name) => (layers[name] || 0) === max);
     if (name) add([name], Number(/层数\+(\d+)/.exec(text)[1]));
-  } else if (/使自身.*身[前后]一格/.test(text)) {
+  } else if (/使(?:自身.*)?身[前后]一格/.test(text)) {
     const adjacent = adjacentUnit(
       unit,
       units,
       text.includes("身后一格") ? -1 : 1,
     );
-    for (const target of [unit, adjacent].filter(Boolean)) {
+    const targets = text.includes("使自身") ? [unit, adjacent] : [adjacent];
+    for (const target of targets.filter(Boolean)) {
       const amount = text.includes("售出价格")
         ? (target.sellPrice || 1) * elite
         : Number(/层数\+(\d+)/.exec(text)[1]);
@@ -120,7 +121,7 @@ export function traitLayerChanges(unit, trait, context) {
       false,
     );
   } else {
-    let times = context.battleEvents ?? 1;
+    let times = 1;
     if (text.includes("每进行过1次刷新")) times = refreshes;
     else if (text.includes("每获得过一名干员")) times = obtained;
     else if (text.includes("每消耗3资金")) times = Math.floor(spent / 3);
@@ -150,12 +151,11 @@ export function traitLayerChanges(unit, trait, context) {
     }
   }
   const cap = /每(?:回合|场战斗)至多叠加(\d+)层/.exec(text);
-  if (context.battleEvents !== undefined && cap) {
+  if (context.battleEvents !== undefined) {
     for (const name of Object.keys(changes))
       changes[name] = Math.min(
-        changes[name] *
-          (text.includes("自身已激活") ? context.battleEvents : 1),
-        Number(cap[1]),
+        changes[name] * context.battleEvents,
+        Number(cap?.[1] ?? Infinity),
       );
   }
   return changes;

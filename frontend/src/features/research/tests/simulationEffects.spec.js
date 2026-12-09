@@ -9,6 +9,7 @@ import {
 } from "@/features/research/domain/simulation.js";
 import {
   triggeredTraits,
+  traitLayerChanges,
   simulationCovenants,
 } from "@/features/research/domain/simulationEffects.js";
 
@@ -47,6 +48,18 @@ afterEach(() => {
 });
 
 describe("运营特质与装备", () => {
+  it.each([[1, 0, 0], [1, 4, 4], [1, 9, 9], [1, 12, 9], [3, 9, 18]])(
+    "佩佩 %i 副本触发 %i 次，自身灵巧增加 %i 层",
+    (copies, battleEvents, expected) => {
+      const version = getGameVersion("guicheng-12-02");
+      const unit = { name: "佩佩", copies, x: 2, y: 1 };
+      const context = { units: [unit], version, active: { 灵巧: true }, battleEvents };
+      const effects = triggeredTraits(unit, version.operators);
+      expect(traitLayerChanges(unit, effects[0], context).灵巧).toBe(expected);
+      if (copies === 1) expect(traitLayerChanges(unit, effects[1], context)).toEqual({});
+    },
+  );
+
   it("伊桑使用售前场上的并列盟约，获得的第三张随出售记录晋升", () => {
     const sim = setup();
     const ops = getGameVersion("guicheng-12-02").operators;
