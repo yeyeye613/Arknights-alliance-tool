@@ -68,11 +68,11 @@ describe("规程对局操作", () => {
     expect(wrapper.find(".equipment-inventory").text()).toContain("盾牌 ×1");
   });
 
-  it("升至五、六级有六个干员栏及独立装备栏，奇迹仍保底最右干员", async () => {
+  it("升至五、六级均有五个干员栏及独立装备栏，奇迹仍保底最右干员", async () => {
     const wrapper = setup();
     await wrapper.find("#extra-income").setValue(100);
     await wrapper.find(".income-form").trigger("submit");
-    for (const count of [4, 4, 5, 6, 6]) {
+    for (const count of [4, 4, 5, 5, 5]) {
       await wrapper.find(".upgrade-button").trigger("click");
       expect(wrapper.findAll(".operator-card")).toHaveLength(count);
       expect(wrapper.findAll(".equipment-card")).toHaveLength(1);

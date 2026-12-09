@@ -1,7 +1,7 @@
 export const TIER_COPIES = [24, 28, 36, 32, 16, 10];
 const LEVEL_COSTS = [5, 8, 11, 12, 13];
 const OPERATOR_PRICES = [2, 3, 3, 3, 4, 4];
-export const SHOP_SLOTS = [3, 4, 4, 5, 6, 6];
+export const SHOP_SLOTS = [3, 4, 4, 5, 5, 5];
 export const TIERS = ["Ⅰ", "Ⅱ", "Ⅲ", "Ⅳ", "Ⅴ", "Ⅵ"];
 
 export const incomeForRound = (round) => Math.min(12, round + 3);

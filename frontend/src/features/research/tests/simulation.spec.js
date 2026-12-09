@@ -18,12 +18,12 @@ import {
 const operators = { A: { tier: "Ⅰ" }, B: { tier: "Ⅱ" }, C: { tier: "Ⅱ" } };
 
 describe("规程终极同盟模拟", () => {
-  it("一至六本分别抽取 3、4、4、5、6、6 名干员", () => {
+  it("一至六本分别抽取 3、4、4、5、5、5 名干员", () => {
     expect(
       [1, 2, 3, 4, 5, 6].map(
         (level) => drawShop(operators, [], {}, level).length,
       ),
-    ).toEqual([3, 4, 4, 5, 6, 6]);
+    ).toEqual([3, 4, 4, 5, 5, 5]);
   });
   it("装备仅从不高于商店等级的装备中等概率抽取", () => {
     const equipments = { A: { tier: 1 }, B: { tier: 2 }, C: { tier: 6 } };
