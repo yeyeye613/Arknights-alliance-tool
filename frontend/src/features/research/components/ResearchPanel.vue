@@ -247,6 +247,7 @@
           <CovenantFilterRow
             label=""
             :names="visibleCovenants"
+            :activated="activeCovenants"
             :view-mode="settlementView"
           >
             <template #control="{ covenant: name }">
@@ -335,29 +336,13 @@
               placeholder="搜索干员名称"
             />
             <div class="target-filters">
-              <select v-model="targetTier" aria-label="筛选阶数">
-                <option value="">全部阶数</option>
-                <option
-                  v-for="tier in TIERS.slice(0, analysisLevel)"
-                  :key="tier"
-                >
-                  {{ tier }}
-                </option>
-              </select>
-              <select
-                v-for="group in settlementGroups"
-                :key="group.id"
-                v-model="targetGroups[group.id]"
-                :aria-label="'筛选' + group.label"
-              >
-                <option value="">全部{{ group.label }}</option>
-                <option
-                  v-for="name in getCovenantsByGroup(props, group.id)"
-                  :key="name"
-                >
-                  {{ name }}
-                </option>
-              </select>
+              <FilterViewSwitch v-model="settlementView" />
+              <CovenantFilterRow label="阶数" :names="TIERS.slice(0,analysisLevel)" :selected="targetTier" view-mode="text" @toggle="targetTier = targetTier === $event ? '' : $event" />
+              <CovenantFilterRow v-for="group in settlementGroups" :key="group.id" :label="group.label" :names="getCovenantsByGroup(props,group.id)" :selected="targetGroups[group.id]" :banned="targetBans" :view-mode="settlementView" @toggle="toggleTargetGroup(group.id,$event)" />
+              <div class="target-summary" v-if="targetQuery || targetTier || targetGroups.core || targetGroups.additional || targetBans.length">
+                <small>{{ [targetQuery,targetTier,targetGroups.core,targetGroups.additional,...targetBans.map(name=>'Ban '+name)].filter(Boolean).join(' · ') }}</small>
+                <button @click="clearTargetFilters">清除筛选</button>
+              </div>
             </div>
             <div class="target-matches">
               <button
@@ -560,7 +545,7 @@
     TIERS,
   } from "@/features/research/domain/simulation.js";
   import FilterViewSwitch from "@/shared/components/FilterViewSwitch.vue";
-  import { CovenantFilterRow } from "@/features/roster";
+  import { CovenantFilterRow, cycleCovenantFilter, isBannedByCovenants } from "@/features/roster";
   import { getCovenantsByGroup } from "@/entities/covenant";
   import { getAvatarUrl, getEquipmentIconUrl } from "@/shared/lib/assets.js";
   import { getCombinedEquipments } from "@/features/equipment";
@@ -568,6 +553,7 @@
   const props = defineProps({
     operators: { type: Object, required: true },
     equipments: { type: Object, required: true },
+    banStrategy: { type: String, default: "core" },
     covenants: { type: Object, default: () => ({}) },
   });
   const {
@@ -676,6 +662,19 @@
   const targetQuery = ref("");
   const targetTier = ref("");
   const targetGroups = ref({ core: "", additional: "" });
+  const targetBans = ref([]);
+  function toggleTargetGroup(group, name) {
+    const next = cycleCovenantFilter(targetGroups.value[group], targetBans.value, name);
+    targetGroups.value[group] = next.selected;
+    targetBans.value = next.banned;
+  }
+  function clearTargetFilters() {
+    targetQuery.value = "";
+    targetTier.value = "";
+    targetGroups.value = {core:"", additional:""};
+    targetBans.value = [];
+  }
+  const targetBanState = computed(() => ({banned:targetBans.value, coreCovenants:getCovenantsByGroup(props,"core"), strategy:props.banStrategy}));
   watch(analysisLevel, () => {
     if (!TIERS.slice(0, analysisLevel.value).includes(targetTier.value))
       targetTier.value = "";
@@ -688,6 +687,7 @@
         return (
           name.toLowerCase().includes(targetQuery.value.toLowerCase()) &&
           (!targetTier.value || operator.tier === targetTier.value) &&
+          !isBannedByCovenants(operator.covenants || [], targetBanState.value) &&
           Object.values(targetGroups.value).every(
             (group) => !group || operator.covenants?.includes(group),
           )
@@ -810,15 +810,10 @@
     width: 100%;
     margin-top: 6px;
   }
-  .target-filters {
-    display: flex;
-    gap: 3px;
-    margin: 4px 0;
-  }
-  .target-filters select {
-    flex: 1;
-    min-width: 0;
-  }
+  .target-filters { display:grid; gap:5px; margin:6px 0; }
+  .target-filters .view-switch { justify-self:start; margin-left:38px; }
+  .target-filters .icon-filter-row { margin:0; }
+  .target-summary { display:flex; align-items:center; justify-content:space-between; gap:5px; }
   .target-matches {
     display: flex;
     flex-wrap: wrap;
