@@ -141,7 +141,9 @@
               }"
               :disabled="!name || money < purchasePrice(name)"
               :aria-label="
-                name ? `购买 ${name}，${purchasePrice(name)} 资金` : '空栏位'
+                name
+                  ? `购买 ${name}，${purchasePrice(name)} 资金${canPromote(name) ? '，可碰' : ''}`
+                  : '空栏位'
               "
               @click="buy(index)"
             >
@@ -152,9 +154,12 @@
                   >{{ purchasePrice(name) }}</b
                 >
                 <div class="card-caption">
-                  <strong>{{ name }}</strong><small>{{
-                    operators[name].covenants?.join(" · ")
-                  }}</small
+                  <strong
+                    >{{ name
+                    }}<b v-if="canPromote(name)" class="meld-label"
+                      >可碰</b
+                    ></strong
+                  ><small>{{ operators[name].covenants?.join(" · ") }}</small
                   ><span v-if="money < purchasePrice(name)"
                     >还差 {{ purchasePrice(name) - money }} 资金</span
                   >
@@ -516,7 +521,7 @@
       @cancel.prevent
     >
       <section v-if="rewards.length" class="reward">
-        <small>晋升奖励 · 还有 {{ rewards.length }} 次选择</small>
+        <small>免费招募 · 还有 {{ rewards.length }} 次选择</small>
         <h2 id="reward-title">免费选择一名干员</h2>
         <div>
           <button
@@ -524,7 +529,9 @@
             :key="name"
             @click="takeReward(name)"
           >
-            <img :src="getAvatarUrl(name)" alt="" /><strong>{{ name }}</strong
+            <img :src="getAvatarUrl(name)" alt="" /><strong
+              >{{ name
+              }}<b v-if="canPromote(name)" class="meld-label">可碰</b></strong
             ><small>{{ operators[name].tier }} 阶 · 免费领取</small>
           </button>
         </div>
@@ -565,6 +572,7 @@
     freeRefreshes,
     refreshPrice,
     purchasePrice,
+    canPromote,
     battleEffects,
     setBattleCount,
     setLayers,
@@ -1294,6 +1302,13 @@
   .income-form input {
     flex: 1;
     min-width: 0;
+  }
+  .meld-label {
+    margin-inline-start: 4px;
+    padding: 0 3px;
+    background: #f4c768;
+    color: #231d11;
+    font-size: 11px;
   }
   .history h3 {
     margin: 10px 0 3px;

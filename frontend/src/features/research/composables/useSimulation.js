@@ -1,3 +1,4 @@
+import { computeCovenantStats } from "@/features/covenants";
 import { computed, ref, watch } from "vue";
 import { equipToOperator, removeOperatorEquipment } from "@/features/equipment";
 import { getEffectiveOperatorCovenants } from "@/entities/operator";
@@ -11,11 +12,14 @@ import {
 } from "@/features/research/domain/simulationEffects.js";
 import {
   drawPromotionReward,
+  drawPoolCard,
   drawShop,
   drawShopEquipment,
   incomeForRound,
   operatorPrice,
   operatorTier,
+  promotionCopies,
+  shopPool,
   recruit,
   remainingCopies,
   SHOP_SLOTS,
@@ -84,6 +88,8 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     message = ref("购买干员后，拖入亮起的部署格；也可点选干员再点格子。");
   const feedbackId = ref(0);
   let nextId = 1;
+  let nextRoundIncome = 0;
+  const canPromote = (name) => promotionCopies(units.value, name).length === 2;
   const miracleActive = computed(() => miracleUnlocked.value);
   watch(
     miracle,
@@ -246,7 +252,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     history.value.push({ round: round.value, action });
     notify(action);
   }
-  function recordTransaction(action, settle, purchase) {
+  function recordTransaction(action, settle, trade) {
     const effects = new Map();
     transactionEffects = effects;
     try {
@@ -259,22 +265,27 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     );
     const text = [action, ...details].join(" ｜ ");
     const previous = history.value.at(-1);
-    if (purchase && previous?.purchase && previous.round === round.value) {
-      previous.purchase.names.push(purchase.name);
-      previous.purchase.cost += purchase.price;
-      previous.purchase.effects.push(...details);
-      const { names, cost, effects } = previous.purchase;
+    if (
+      trade &&
+      previous?.trade?.kind === trade.kind &&
+      previous.round === round.value
+    ) {
+      previous.trade.names.push(trade.name);
+      previous.trade.cost += trade.price;
+      previous.trade.effects.push(...details);
+      const { names, cost, effects } = previous.trade;
       previous.action = [
-        `已招募 ${names.join("、")} −${cost}`,
+        `${trade.kind} ${names.join("、")} ${trade.kind === "已出售" ? "+" : "−"}${cost}`,
         ...effects,
       ].join(" ｜ ");
       notify(text);
     } else {
       record(text);
-      if (purchase)
-        history.value.at(-1).purchase = {
-          names: [purchase.name],
-          cost: purchase.price,
+      if (trade)
+        history.value.at(-1).trade = {
+          kind: trade.kind,
+          names: [trade.name],
+          cost: trade.price,
           effects: details,
         };
     }
@@ -411,6 +422,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     roundSpent.value += price;
     shop.value[index] = null;
     recordTransaction(`已招募 ${name} −${price}`, () => obtain(name), {
+      kind: "已招募",
       name,
       price,
     });
@@ -434,12 +446,64 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
   }
   function sell(id) {
     const unit = units.value.find((item) => item.id === id);
-    const returned = unit.equipments || [];
-    equipmentBag.value.push(...returned);
-    units.value = units.value.filter((item) => item.id !== id);
-    money.value += 1;
-    record(
-      `已出售 ${unit.name}${unit.copies === 3 ? "（精锐）" : ""} · +1 资金${returned.length ? " ｜ 返还 " + returned.join("、") : ""}`,
+    if (!unit) return;
+    const name = unit.name + (unit.copies === 3 ? "（精锐）" : "");
+    recordTransaction(
+      `已出售 ${name} +1`,
+      () => {
+        const traits = triggeredTraits(unit, operators.value).filter(
+          (trait) => trait.trigger === "售出时",
+        );
+        const deployed = units.value.filter((item) => item.x !== undefined);
+        units.value = units.value.filter((item) => item.id !== id);
+        money.value += 1;
+        if (unit.equipments?.length) {
+          equipmentBag.value.push(...unit.equipments);
+          record(`返还 ${unit.equipments.join("、")}`);
+        }
+        for (const { description } of traits) {
+          const income = /下回合额外获得(\d+)资金/.exec(description);
+          if (income) {
+            nextRoundIncome += Number(income[1]);
+            record(`${unit.name} · 下回合资金 +${income[1]}`);
+          } else if (description.includes("免费特殊招募")) {
+            const tier = unit.copies === 3 ? 5 : 1;
+            const choices = drawPromotionReward(
+              operators.value,
+              units.value,
+              teammateCopies.value,
+              level.value,
+              Math.random,
+              shop.value,
+              [tier],
+            );
+            if (choices.length) rewards.value.push(choices);
+            record(
+              `吉星 · ${tier} 阶特殊招募${choices.length ? "" : "（候选池已空）"}`,
+            );
+          } else if (description.includes("当前人数最多盟约")) {
+            const counts = computeCovenantStats(deployed, version.value).counts;
+            const max = Math.max(...Object.values(counts));
+            const candidates = shopPool(
+              operators.value,
+              units.value,
+              teammateCopies.value,
+              level.value,
+              shop.value,
+            ).filter(
+              ({ name }) =>
+                name !== unit.name &&
+                operators.value[name].covenants?.some((c) => counts[c] === max),
+            );
+            const card = drawPoolCard(candidates);
+            if (card) {
+              record(`伊桑 · 获得 ${card.name}`);
+              obtain(card.name);
+            } else record("伊桑 · 无符合条件的干员");
+          }
+        }
+      },
+      { kind: "已出售", name, price: 1 },
     );
   }
   function nextRound(fieldId = "02") {
@@ -464,7 +528,8 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     }
     round.value += 1;
     roundsSinceUpgrade.value += 1;
-    money.value = incomeForRound(round.value) + earned;
+    money.value = incomeForRound(round.value) + earned + nextRoundIncome;
+    nextRoundIncome = 0;
     roundRefreshes.value = 0;
     roundObtained.value = 0;
     roundSpent.value = 0;
@@ -531,6 +596,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     freeRefreshes,
     refreshPrice,
     purchasePrice,
+    canPromote,
     battleEffects,
     setBattleCount,
     setLayers,

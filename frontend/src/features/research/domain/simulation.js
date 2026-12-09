@@ -108,6 +108,16 @@ export function listeningOdds(pool, level, targets, refreshes, miracle) {
   };
 }
 
+export function drawPoolCard(candidates, random = Math.random) {
+  const total = candidates.reduce((sum, card) => sum + card.copies, 0);
+  if (!total) return null;
+  let ticket = Math.floor(random() * total);
+  for (const card of candidates) {
+    if (ticket < card.copies) return card;
+    ticket -= card.copies;
+  }
+}
+
 export function drawShop(
   operators,
   units,
@@ -125,16 +135,10 @@ export function drawShop(
     const candidates = exactTier
       ? pool.filter((card) => card.tier === level)
       : pool;
-    const total = candidates.reduce((sum, card) => sum + card.copies, 0);
-    if (!total) return null;
-    let ticket = Math.floor(random() * total);
-    for (const card of candidates) {
-      if (ticket < card.copies) {
-        card.copies--;
-        return card.name;
-      }
-      ticket -= card.copies;
-    }
+    const card = drawPoolCard(candidates, random);
+    if (!card) return null;
+    card.copies--;
+    return card.name;
   };
   const last = result.length - 1;
   // 先预留保底，避免普通栏位抽完本阶最后一张；冻结中的已有卡牌保持原样。
@@ -153,6 +157,7 @@ export function drawPromotionReward(
   level,
   random = Math.random,
   reserved = [],
+  tiers = [Math.min(6, level + 1), Math.min(5, level)],
 ) {
   const available = Object.keys(operators).filter(
     (name) =>
@@ -161,7 +166,7 @@ export function drawPromotionReward(
         reserved.filter((card) => card === name).length,
   );
   const result = [];
-  for (const tier of [Math.min(6, level + 1), Math.min(5, level)]) {
+  for (const tier of tiers) {
     const candidates = available.filter(
       (name) => operatorTier(operators, name) === tier,
     );
@@ -174,10 +179,12 @@ export function drawPromotionReward(
   return result;
 }
 
+export function promotionCopies(units, name) {
+  return units.filter((unit) => unit.name === name && unit.copies === 1);
+}
+
 export function recruit(units, name, nextId) {
-  const matching = units.filter(
-    (unit) => unit.name === name && unit.copies === 1,
-  );
+  const matching = promotionCopies(units, name);
   if (matching.length < 2)
     return {
       units: [...units, { id: nextId, name, copies: 1 }],

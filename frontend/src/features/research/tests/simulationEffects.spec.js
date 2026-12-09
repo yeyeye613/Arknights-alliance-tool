@@ -47,6 +47,71 @@ afterEach(() => {
 });
 
 describe("运营特质与装备", () => {
+  it("伊桑使用售前场上的并列盟约，获得的第三张随出售记录晋升", () => {
+    const sim = setup();
+    const ops = getGameVersion("guicheng-12-02").operators;
+    const eligible = Object.keys(ops).filter(
+      (name) =>
+        ops[name].tier === "Ⅰ" &&
+        ops[name].covenants?.some((c) => ops["伊桑"].covenants.includes(c)) &&
+        name !== "伊桑" &&
+        name !== "盟约·辅助干员" &&
+        !name.includes("暴躁铁皮"),
+    );
+    const target = eligible[0];
+    sim.shop.value = [];
+    sim.units.value = [
+      { id: 10, name: "伊桑", copies: 1, x: 0, y: 0 },
+      { id: 11, name: target, copies: 1 },
+      { id: 12, name: target, copies: 1 },
+    ];
+    expect(sim.canPromote(target)).toBe(true);
+    sim.sell(10);
+    expect(sim.units.value).toMatchObject([{ name: target, copies: 3 }]);
+    expect(sim.canPromote(target)).toBe(false);
+    expect(sim.history.value.at(-1).action).toContain("三合一晋升精锐");
+  });
+
+  it.each([
+    [1, "Ⅰ"],
+    [3, "Ⅴ"],
+  ])("吉星形态 %i 仅发放对应阶的免费候选，领取第三张可碰", (copies, tier) => {
+    const sim = setup();
+    sim.units.value = [{ id: 10, name: "吉星", copies }];
+    sim.sell(10);
+    const choices = sim.rewards.value[0];
+    expect(new Set(choices).size).toBe(3);
+    const ops = getGameVersion("guicheng-12-02").operators;
+    expect(choices.every((name) => ops[name].tier === tier)).toBe(true);
+    const name = choices[0];
+    sim.units.value.push(
+      { id: 11, name, copies: 1 },
+      { id: 12, name, copies: 1 },
+    );
+    sim.takeReward(name);
+    expect(sim.units.value).toMatchObject([{ name, copies: 3 }]);
+    expect(sim.money.value).toBe(101);
+  });
+
+  it("连续出售合并，普通和精锐褐果的资金只在下一回合到账", () => {
+    const sim = setup();
+    sim.units.value = [
+      { id: 10, name: "褐果", copies: 1 },
+      { id: 11, name: "褐果", copies: 3 },
+    ];
+    sim.sell(10);
+    sim.sell(11);
+    expect(sim.history.value).toHaveLength(2);
+    expect(sim.history.value.at(-1).action).toMatch(
+      /已出售 褐果、褐果（精锐） \+2.*下回合资金 \+1.*下回合资金 \+2/,
+    );
+    expect(sim.money.value).toBe(102);
+    sim.nextRound();
+    expect(sim.money.value).toBe(8);
+    sim.nextRound();
+    expect(sim.money.value).toBe(6);
+  });
+
   it("特殊干员、合成装和终极锤不进入商店或晋升候选池", () => {
     const operators = {
       "“暴躁铁皮”": { tier: "Ⅰ" },
