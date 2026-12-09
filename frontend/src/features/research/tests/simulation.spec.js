@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   drawPromotionReward,
   drawShop,
+  listeningOdds,
   drawShopEquipment,
   incomeForRound,
   operatorPrice,
@@ -54,25 +55,39 @@ describe("规程终极同盟模拟", () => {
     ]);
   });
 
-  it("普通栏位等概率抽取未耗尽且不超过商店等级的干员", () => {
+  it("普通栏位按副本数抽取未耗尽且不超过商店等级的干员", () => {
     expect(drawShop(operators, [], {}, 1, {}, () => 0.99)).toEqual([
       "A",
       "A",
       "A",
     ]);
-    // A / B / C 各占三分之一，不使用不同阶数的副本数作权重。
-    expect(drawShop(operators, [], {}, 2, {}, () => 0.32)).toEqual([
-      "A",
-      "A",
-      "A",
-      "A",
-    ]);
-    expect(drawShop(operators, [], {}, 2, {}, () => 0.34)).toEqual([
-      "B",
-      "B",
-      "B",
-      "B",
-    ]);
+    // A / B / C 有 24 / 28 / 28 张，首抽 A 的分界是 0.30。
+    expect(drawShop(operators, [], {}, 2, {}, () => 0.299)[0]).toBe("A");
+    expect(drawShop(operators, [], {}, 2, {}, () => 0.3)[0]).toBe("B");
+    expect(drawShop(operators, [], { A: 20 }, 2, {}, () => 0.1)[0]).toBe("B");
+  });
+
+  it("三张听牌跨两刷累计，同刷无放回，奇迹先抽本阶", () => {
+    const pool = ["A", "B", "C", "D"].map((name, i) => ({
+      name,
+      copies: 1,
+      tier: i === 3 ? 2 : 1,
+    }));
+    const targets = ["A", "B", "C"];
+    const odds = listeningOdds(pool, 1, targets, 2, false);
+    // 每刷四张抽三张；无法集齐仅当连续两刷漏掉同一目标。
+    expect(odds.any).toBe(1);
+    expect(odds.all).toBeCloseTo(1 - 3 / 16);
+    expect(odds.individual[0]).toBeCloseTo(15 / 16);
+    const guaranteed = listeningOdds(
+      [...pool, { name: "E", copies: 2, tier: 1 }],
+      2,
+      ["D", "E"],
+      1,
+      true,
+    );
+    expect(guaranteed.individual[0]).toBe(1);
+    expect(guaranteed.all).toBeCloseTo(0.9);
   });
 
   it("奇迹优先预留最后一张本阶卡，固定在最右栏", () => {

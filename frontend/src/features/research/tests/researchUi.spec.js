@@ -15,6 +15,12 @@ function setup() {
     props: {
       operators,
       equipments,
+      covenants: Object.fromEntries(
+        ["远见", "投资人", "奇迹", "炎"].map((name) => [
+          name,
+          { group: name === "炎" ? "core" : "additional", activateCount: 2 },
+        ]),
+      ),
     },
   });
   wrappers.push(wrapper);
@@ -71,6 +77,7 @@ describe("规程对局操作", () => {
       expect(wrapper.findAll(".operator-card")).toHaveLength(count);
       expect(wrapper.findAll(".equipment-card")).toHaveLength(1);
     }
+    await wrapper.find("#research-tab-settlement").trigger("click");
     await wrapper.find('[aria-label="奇迹层数"]').setValue(100);
     await wrapper.find(".refresh-button").trigger("click");
     expect(wrapper.findAll(".shop-card").at(-1).classes()).toContain(
@@ -91,10 +98,10 @@ describe("规程对局操作", () => {
     expect(wrapper.find(".equipment-card").text()).toContain("还差 1 资金");
     expect(wrapper.find(".equipment-inventory").text()).toBe("");
   });
-  it("研究侧栏保留策略轴、队友和概率入口，不再包含盟约页", () => {
+  it("研究侧栏保留策略轴和听牌概率入口，不再包含盟约页", () => {
     const wrapper = setup();
     expect(wrapper.find("#research-tab-history").exists()).toBe(true);
-    expect(wrapper.find("#research-tab-teammates").exists()).toBe(true);
+    expect(wrapper.find("#research-tab-teammates").exists()).toBe(false);
     expect(wrapper.find("#research-tab-probability").exists()).toBe(true);
     expect(wrapper.find("#research-tab-effects").exists()).toBe(false);
   });
@@ -152,11 +159,14 @@ describe("规程对局操作", () => {
     const wrapper = setup();
     await wrapper.find(".next-round").trigger("click");
     await wrapper.find(".upgrade-button").trigger("click");
+    await wrapper.find("#research-tab-settlement").trigger("click");
     await wrapper.find('[aria-label="奇迹层数"]').setValue(99);
     await wrapper.find(".refresh-button").trigger("click");
     expect(wrapper.findAll(".operator-card").at(-1).text()).toContain("A");
+    await wrapper.find("#research-tab-history").trigger("click");
     await wrapper.find("#extra-income").setValue(2);
     await wrapper.find(".income-form").trigger("submit");
+    await wrapper.find("#research-tab-settlement").trigger("click");
     await wrapper.find('[aria-label="奇迹层数"]').setValue(100);
     await wrapper.find(".refresh-button").trigger("click");
     expect(wrapper.findAll(".operator-card").at(-1).text()).toContain("B");
@@ -246,12 +256,77 @@ describe("规程对局操作", () => {
     await wrapper.find(".unit-sell").trigger("click");
     expect(wrapper.find(".funds strong").text()).toBe("3");
     expect(wrapper.find(".feedback").text()).toContain("已出售 A");
-    await wrapper.find("#research-tab-teammates").trigger("click");
-    await wrapper.find(".teammate-form input").setValue(2);
-    await wrapper.find(".teammate-form").trigger("submit");
-    expect(wrapper.find(".teammate-list").text()).toContain("×2");
     await wrapper.find("#research-tab-probability").trigger("click");
+    await wrapper.find(".odds-inputs select").setValue(2);
+    await wrapper.find(".target-select select").setValue("A");
     await wrapper.find(".target-select select").setValue("B");
-    expect(wrapper.find(".probability strong").text()).toBe("0%");
+    expect(wrapper.findAll(".listen-row")).toHaveLength(2);
+    const before = wrapper.find(".listen-row small").text();
+    await wrapper.find('[aria-label="A 队友占池"]').setValue(2);
+    expect(wrapper.find(".listen-row small").text()).not.toBe(before);
+    await wrapper.find('[aria-label="D 几次"]').setValue(0);
+    expect(
+      wrapper.findAll(".odds-results strong").map((node) => node.text()),
+    ).toEqual(["0%", "0%"]);
+    await wrapper.find('[aria-label="移除听牌 A"]').trigger("click");
+    expect(wrapper.find(".teammate-list").text()).toContain("×2");
+  });
+
+  it("装备包可选干员穿戴和卸下，地图上的出售角标不会触发拖动", async () => {
+    const wrapper = setup();
+    await wrapper.find(".operator-card").trigger("click");
+    await wrapper.find(".equipment-card").trigger("click");
+    const dialog = wrapper.find(".equipment-dialog").element;
+    dialog.showModal = vi.fn();
+    await wrapper.find(".equipment-bag-button").trigger("click");
+    expect(dialog.showModal).toHaveBeenCalledOnce();
+    await wrapper.find('[aria-label="穿戴 盾牌"]').trigger("click");
+    expect(wrapper.find(".unit .equipment-icons img").attributes("alt")).toBe(
+      "盾牌",
+    );
+    expect(wrapper.find(".equipment-inventory").text()).toBe("");
+    await wrapper.find('[aria-label="卸下 盾牌"]').trigger("click");
+    expect(wrapper.find(".equipment-inventory").text()).toContain("盾牌 ×1");
+    await wrapper.find('[aria-label="穿戴 盾牌"]').trigger("click");
+    await wrapper.find(".unit-select").trigger("click");
+    await wrapper.find('[data-cell="1,0"]').trigger("click");
+    const sell = wrapper.find(".cell-wrapper .unit-sell");
+    expect(sell.text()).toBe("×");
+    pointer(sell.element, "pointerdown");
+    await sell.trigger("click");
+    expect(wrapper.findAll(".occupied")).toHaveLength(0);
+    expect(wrapper.find(".equipment-inventory").text()).toContain("盾牌 ×1");
+    expect(wrapper.find(".feedback").text()).toContain("已出售 A");
+  });
+
+  it("结算侧栏可校正远见和投资人层数，远见资金即时显示", async () => {
+    const wrapper = setup();
+    await wrapper.find("#research-tab-settlement").trigger("click");
+    await wrapper.find('[aria-label="远见层数"]').setValue(20);
+    expect(wrapper.find(".funds strong").text()).toBe("8");
+    await wrapper.find('[aria-label="投资人层数"]').setValue(100);
+    expect(wrapper.findAll(".layer-card")).toHaveLength(3);
+    await wrapper.find(".group-switch button").trigger("click");
+    await wrapper.find('[aria-label="炎层数"]').setValue(8);
+    await wrapper.findAll(".group-switch button")[1].trigger("click");
+    expect(wrapper.find('[aria-label="远见层数"]').element.value).toBe("20");
+  });
+
+  it("调整站位只在回合结束时记录一次最终格位与朝向", async () => {
+    const wrapper = setup();
+    await wrapper.find(".operator-card").trigger("click");
+    const count = wrapper.findAll(".history li").length;
+    await wrapper.find(".unit-select").trigger("click");
+    await wrapper.find('[data-cell="1,0"]').trigger("click");
+    await wrapper.find('[data-cell="4,2"]').trigger("click");
+    await wrapper.find('[aria-label="朝上"]').trigger("click");
+    expect(wrapper.findAll(".history li")).toHaveLength(count);
+    await wrapper.find(".next-round").trigger("click");
+    const snapshots = wrapper
+      .findAll(".history li")
+      .filter((row) => row.text().includes("最终站位"));
+    expect(snapshots).toHaveLength(1);
+    expect(snapshots[0].text()).toContain("第 1 回合");
+    expect(snapshots[0].text()).toContain("A（5列3行 ↑）");
   });
 });

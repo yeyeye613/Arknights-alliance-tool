@@ -21,7 +21,7 @@
       <div class="tab-list">
         <div v-for="tab in visibleTabs" :key="tab.key" class="tab-item" :class="{ active: currentTab === tab.key }" @click="currentTab = tab.key">{{ tab.label }}</div>
       </div>
-      <ResearchPanel :key="currentVersionId" :operators="currentVersion.operators" :equipments="currentVersion.equipments" />
+      <ResearchPanel :key="currentVersionId" :operators="currentVersion.operators" :equipments="currentVersion.equipments" :covenants="currentVersion.covenants" />
     </main>
     <main v-show="currentTab !== TABS.RESEARCH.key" class="container">
       <div class="side-bar">

@@ -15,6 +15,7 @@ export {
 export {
   EQUIPMENT_SLOT_COUNT,
   equipToOperator,
+  getCombinedEquipments,
   getOperatorEquipmentNames,
   hasEquipmentPool,
   removeOperatorEquipment,

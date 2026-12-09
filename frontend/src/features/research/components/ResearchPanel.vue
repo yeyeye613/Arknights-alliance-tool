@@ -9,31 +9,30 @@
         <div class="funds">
           <small>可用资金</small><strong :key="money">{{ money }}</strong>
         </div>
-        <label class="miracle"
-          >奇迹层数
-          <input
-            v-model.number="miracle"
-            aria-label="奇迹层数"
-            type="number"
-            min="0"
-            step="1"
-          /><span :class="{ active: miracleActive }">{{
-            miracleActive ? "本阶保底已启用" : "100 层解锁保底"
-          }}</span></label
-        >
         <button
           class="next-round"
-          :disabled="round === 14"
+          :disabled="finished"
           :title="
-            round === 14 ? '已到最终回合' : '进入下回合，资金重置为自然收入'
+            finished
+              ? '对局已结束'
+              : round === 14
+                ? '结算最终回合'
+                : '结算本回合并进入下回合'
           "
-          @click="nextRound"
+          @click="nextRound(fieldId)"
         >
-          {{ round === 14 ? "已到最终回合" : "结束本回合 →" }}
+          {{
+            finished
+              ? "对局已结束"
+              : round === 14
+                ? "结算最终回合"
+                : "结束本回合 →"
+          }}
         </button>
       </header>
       <BattlefieldBoard
         :units="units"
+        @equipment="openEquipment"
         @place="place"
         @withdraw="withdraw"
         @face="face"
@@ -49,10 +48,7 @@
           <span class="shop-state">{{
             frozen ? "❄ 已冻结 · 下回合保留" : "每回合自动刷新"
           }}</span>
-          <button
-            class="equipment-bag-button"
-            @click="equipmentDialog.showModal()"
-          >
+          <button class="equipment-bag-button" @click="openEquipment()">
             装备包 {{ equipmentBag.length }}
           </button>
           <button
@@ -64,11 +60,15 @@
           </button>
           <button
             class="refresh-button"
-            :disabled="money < 1"
-            :title="money < 1 ? '资金不足，刷新需要 1 资金' : '刷新当前商店'"
+            :disabled="money < refreshPrice"
+            :title="
+              freeRefreshes
+                ? `剩余 ${freeRefreshes} 次免费刷新`
+                : '刷新需要 1 资金'
+            "
             @click="refresh"
           >
-            刷新 <b>1</b>
+            刷新 <b>{{ refreshPrice || "免费" }}</b>
           </button>
         </div>
         <div class="shop-bottom">
@@ -119,8 +119,8 @@
                   equipments[shopEquipment].price
                 }}</b>
                 <div class="card-caption">
-                  <strong>{{ shopEquipment }}</strong
-                  ><small>装备 · 独立栏位</small
+                  <strong>{{ shopEquipment }}</strong><small
+                    >装备 · 独立栏位</small
                   ><span v-if="money < equipments[shopEquipment].price"
                     >还差
                     {{ equipments[shopEquipment].price - money }} 资金</span
@@ -139,11 +139,9 @@
                 empty: !name,
                 guaranteed: miracleActive && index === shop.length - 1,
               }"
-              :disabled="!name || money < operatorPrice(operators, name)"
+              :disabled="!name || money < purchasePrice(name)"
               :aria-label="
-                name
-                  ? `购买 ${name}，${operatorPrice(operators, name)} 资金`
-                  : '空栏位'
+                name ? `购买 ${name}，${purchasePrice(name)} 资金` : '空栏位'
               "
               @click="buy(index)"
             >
@@ -151,15 +149,14 @@
                 <img :src="getAvatarUrl(name)" alt="" draggable="false" />
                 <span class="tier">{{ operators[name].tier }}</span><b
                   class="price"
-                  >{{ operatorPrice(operators, name) }}</b
+                  >{{ purchasePrice(name) }}</b
                 >
                 <div class="card-caption">
                   <strong>{{ name }}</strong><small>{{
                     operators[name].covenants?.join(" · ")
                   }}</small
-                  ><span v-if="money < operatorPrice(operators, name)"
-                    >还差
-                    {{ operatorPrice(operators, name) - money }} 资金</span
+                  ><span v-if="money < purchasePrice(name)"
+                    >还差 {{ purchasePrice(name) - money }} 资金</span
                   >
                 </div>
               </template>
@@ -234,83 +231,201 @@
             </li>
           </ol>
         </template>
-        <template v-else-if="sidebarTab === 'teammates'">
-          <h3>队友卡牌占池</h3>
-          <p class="side-note">
-            填写队友合计持有的副本数，精锐按 3 张计入。后续刷新会扣除这些卡牌。
-          </p>
-          <form class="teammate-form" @submit.prevent="setTeammateCopies">
+        <template v-else-if="sidebarTab === 'settlement'">
+          <div class="group-switch" role="group" aria-label="层数分类">
+            <button
+              v-for="group in settlementGroups"
+              :key="group.id"
+              :aria-pressed="settlementGroup === group.id"
+              @click="settlementGroup = group.id"
+            >
+              {{ group.label }}
+            </button>
+          </div>
+          <div class="layer-grid">
             <label
-              >干员<select v-model="teammateName">
-                <option v-for="name in operatorNames" :key="name">
-                  {{ name }}
+              v-for="name in visibleCovenants"
+              :key="name"
+              class="layer-card"
+            >
+              <img :src="getIconUrl(name)" alt="" /><strong>{{ name }}</strong>
+              <input
+                :value="layers[name] || 0"
+                :aria-label="name + '层数'"
+                type="number"
+                min="0"
+                step="1"
+                @change="updateLayers(name, $event)"
+              />
+              <small v-if="name === '奇迹'"
+                >免费 {{ (miracleChance * 100).toFixed(1) }}%{{
+                  miracleActive ? " · 已保底" : ""
+                }}</small
+              >
+              <small v-if="name === '远见'">每 10 层 +2 资金</small>
+              <small v-if="name === '投资人'"
+                >获得时 ×{{ investorMultiplier }}</small
+              >
+            </label>
+          </div>
+          <h3>本回合战斗叠层</h3>
+          <p class="side-note">
+            默认触发至层数上限，可修改次数；结束回合时结算。无上限的特质默认 0
+            次。
+          </p>
+          <label
+            v-for="effect in battleEffects"
+            :key="effect.key"
+            class="battle-effect"
+          >
+            <strong>{{ effect.unit.name }}</strong><small>{{
+              effect.trait.description
+            }}</small>
+            <span
+              >触发次数<input
+                :value="effect.count"
+                :aria-label="`${effect.unit.name} 战斗触发次数 ${effect.key}`"
+                type="number"
+                min="0"
+                step="1"
+                @change="
+                  setBattleCount(effect.key, Number($event.target.value))
+                "
+            /></span>
+          </label>
+          <p v-if="!battleEffects.length" class="side-note">
+            部署带有战斗叠层特质的干员后可调整。
+          </p>
+        </template>
+        <template v-else>
+          <h3>听牌概率</h3>
+          <div class="odds-inputs">
+            <label
+              >商店阶数<select v-model="previewLevel">
+                <option :value="0">跟随当前（{{ level }} 阶）</option>
+                <option v-for="tier in 6" :key="tier" :value="tier">
+                  {{ tier }} 阶
                 </option>
               </select></label
             >
             <label
-              >持有副本<input
-                v-model.number="teammateAmount"
+              >D 几次<input
+                v-model.number="refreshCount"
                 type="number"
                 min="0"
-                :max="maxCopies"
                 step="1"
+                aria-label="D 几次"
             /></label>
-            <button type="submit">更新占池</button>
-          </form>
-          <p class="pool-count">
-            公共池余量
-            <strong>{{
-              remainingCopies(operators, units, teammateCopies, teammateName) -
-              shop.filter((name) => name === teammateName).length
-            }}</strong>
-          </p>
-          <ul class="teammate-list">
-            <li v-for="[name, count] in teammateEntries" :key="name">
-              <img :src="getAvatarUrl(name)" alt="" /><span>{{ name }}</span
-              ><b>×{{ count }}</b
-              ><button
-                :aria-label="`编辑 ${name} 占池`"
-                @click="teammateName = name"
-              >
-                编辑
-              </button>
-            </li>
-          </ul>
-          <p v-if="!teammateEntries.length" class="side-note">
-            尚未录入队友卡牌。
-          </p>
-        </template>
-        <template v-else>
-          <h3>刷新概率参考</h3>
-          <p class="side-note">
-            简化模型：从阶数 ≤
-            商店等级且有余量的干员中等概率抽取，每张卡扣减余量。这里显示普通栏首抽概率，未计奇迹保底预留。
-          </p>
+          </div>
           <label class="target-select"
-            >目标干员<select v-model="targetName">
-              <option v-for="name in operatorNames" :key="name">
-                {{ name }}
+            >添加听牌干员
+            <select
+              :value="''"
+              :disabled="targets.length >= 8"
+              @change="addTarget($event)"
+            >
+              <option value="" disabled>
+                {{ targets.length >= 8 ? "已选满 8 名" : "选择干员" }}
               </option>
-            </select></label
-          >
-          <div class="probability">
-            <strong>{{ targetChance }}</strong><span>普通栏首抽命中</span>
+              <option
+                v-for="name in availableTargets"
+                :key="name"
+                :value="name"
+              >
+                {{ operators[name].tier }} · {{ name }}
+              </option>
+            </select>
+          </label>
+          <div v-for="(name, index) in targets" :key="name" class="listen-row">
+            <div>
+              <strong>{{ name }}</strong><small
+                >可抽
+                {{ pool.find((card) => card.name === name)?.copies || 0 }} 张 ·
+                单人命中
+                {{ odds ? percent(odds.individual[index]) : "—" }}</small
+              >
+            </div>
+            <label
+              >队友占池<input
+                type="number"
+                min="0"
+                step="1"
+                :aria-label="name + ' 队友占池'"
+                :value="teammateCopies[name] || 0"
+                @change="updateTargetCopies(name, $event)"
+            /></label>
+            <button
+              :aria-label="'移除听牌 ' + name"
+              @click="targets.splice(index, 1)"
+            >
+              ×
+            </button>
           </div>
-          <p class="side-note">
-            当前可抽
-            {{ candidates.length }}
-            种干员。队友占池使某名干员耗尽时，会将其移出候选池。
+          <div v-if="odds" class="odds-results" aria-live="polite">
+            <div>
+              至少出一张目标牌<strong>{{ percent(odds.any) }}</strong>
+            </div>
+            <div>
+              所有目标各出至少一张<strong>{{ percent(odds.all) }}</strong>
+            </div>
+          </div>
+          <p v-else class="side-note">
+            {{
+              targets.length
+                ? "D 次数请输入非负整数。"
+                : "选择想听的干员后查看概率。"
+            }}
           </p>
-          <div class="miracle-note">
-            <strong>奇迹 100 层</strong>
-            <p>
-              在主操作区填写层数。达到 100
-              层后，刷新时最右栏固定抽当前商店阶数；本阶池耗尽则留空。冻结保留原卡，空位再补。
+          <p class="side-note">
+            从下一次主动刷新起累计，假设途中不购牌。每刷
+            {{ SHOP_SLOTS[analysisLevel - 1] }} 个干员栏，按剩余副本数抽取。{{
+              miracleActive ? "奇迹本阶保底已计入。" : ""
+            }}
+          </p>
+          <details>
+            <summary>其他干员占池</summary>
+            <form class="teammate-form" @submit.prevent="setTeammateCopies()">
+              <label
+                >干员<select v-model="teammateName">
+                  <option v-for="name in operatorNames" :key="name">
+                    {{ name }}
+                  </option>
+                </select></label
+              >
+              <label
+                >持有副本<input
+                  v-model.number="teammateAmount"
+                  type="number"
+                  min="0"
+                  :max="maxCopies"
+                  step="1"
+              /></label>
+              <button type="submit">更新占池</button>
+            </form>
+            <p class="pool-count">
+              公共池余量
+              <strong>{{
+                remainingCopies(
+                  operators,
+                  units,
+                  teammateCopies,
+                  teammateName,
+                ) - shop.filter((name) => name === teammateName).length
+              }}</strong>
             </p>
-          </div>
-          <p class="side-note">
-            地图为常规格位示意，暂不校验干员的地面 / 高台职业限制，不模拟战斗。
-          </p>
+            <ul class="teammate-list">
+              <li v-for="[name, count] in teammateEntries" :key="name">
+                <img :src="getAvatarUrl(name)" alt="" /><span>{{ name }}</span
+                ><b>×{{ count }}</b
+                ><button
+                  :aria-label="`编辑 ${name} 占池`"
+                  @click="teammateName = name"
+                >
+                  编辑
+                </button>
+              </li>
+            </ul>
+          </details>
         </template>
       </div>
     </aside>
@@ -325,7 +440,33 @@
           ×
         </button>
       </header>
-      <p class="side-note">记录本局购买的装备，装备效果暂不自动结算。</p>
+      <p class="side-note">
+        选择干员后穿戴，每人最多两件且不可同名。出售或晋升合并时返还多余装备；战斗装备效果仅作展示。
+      </p>
+      <label class="equipment-target"
+        >穿戴干员
+        <select v-model="equipmentTargetId" aria-label="穿戴干员">
+          <option :value="null" disabled>请选择干员</option>
+          <option v-for="unit in units" :key="unit.id" :value="unit.id">
+            {{ unit.name }} #{{ unit.id }}{{ unit.copies === 3 ? " · 精锐" : ""
+            }}{{ unit.x === undefined ? " · 整备区" : " · 已部署" }}
+          </option>
+        </select>
+      </label>
+      <div v-if="equipmentTarget" class="worn-equipment">
+        <button
+          v-for="(name, slot) in equipmentTarget.equipments"
+          :key="slot"
+          :aria-label="`卸下 ${name}`"
+          @click="unequip(equipmentTargetId, slot)"
+        >
+          {{ name }} ×
+        </button>
+        <p v-for="combined in combinedEquipment" :key="combined.name">
+          组合效果：{{ combined.name }}
+        </p>
+      </div>
+      <p class="side-note" role="status">{{ message }}</p>
       <p v-if="!equipmentBag.length" class="side-note">
         暂无装备，从商店最左侧装备栏购买。
       </p>
@@ -337,6 +478,13 @@
             ><small>{{ TIERS[equipments[name].tier - 1] }} 阶</small>
             <p>{{ equipments[name].base }}</p>
           </div>
+          <button
+            :disabled="!equipmentTarget"
+            :aria-label="`穿戴 ${name}`"
+            @click="equip(equipmentTargetId, name)"
+          >
+            穿戴
+          </button>
         </li>
       </ul>
     </dialog>
@@ -369,18 +517,38 @@
   import BattlefieldBoard from "@/features/research/components/BattlefieldBoard.vue";
   import { useSimulation } from "@/features/research/composables/useSimulation.js";
   import {
-    operatorPrice,
     remainingCopies,
-    shopCandidates,
+    shopPool,
+    listeningOdds,
+    SHOP_SLOTS,
     TIERS,
   } from "@/features/research/domain/simulation.js";
-  import { getAvatarUrl, getEquipmentIconUrl } from "@/shared/lib/assets.js";
+  import { getCovenantsByGroup } from "@/entities/covenant";
+  import {
+    getAvatarUrl,
+    getEquipmentIconUrl,
+    getIconUrl,
+  } from "@/shared/lib/assets.js";
+  import { getCombinedEquipments } from "@/features/equipment";
 
   const props = defineProps({
     operators: { type: Object, required: true },
     equipments: { type: Object, required: true },
+    covenants: { type: Object, default: () => ({}) },
   });
   const {
+    finished,
+    layers,
+    investorMultiplier,
+    miracleChance,
+    freeRefreshes,
+    refreshPrice,
+    purchasePrice,
+    battleEffects,
+    setBattleCount,
+    setLayers,
+    equip,
+    unequip,
     round,
     level,
     money,
@@ -390,7 +558,6 @@
     equipmentBag,
     rewards,
     frozen,
-    miracle,
     miracleActive,
     extraIncome,
     teammateCopies,
@@ -402,7 +569,6 @@
     feedbackId,
     cost,
     notify,
-    record,
     toggleFreeze,
     addIncome,
     setTeammateCopies,
@@ -413,8 +579,26 @@
     takeReward,
     sell,
     nextRound,
-  } = useSimulation(toRef(props, "operators"), toRef(props, "equipments"));
+  } = useSimulation(
+    toRef(props, "operators"),
+    toRef(props, "equipments"),
+    toRef(props, "covenants"),
+  );
   const equipmentDialog = ref(null);
+  const equipmentTargetId = ref(null);
+  const equipmentTarget = computed(() =>
+    units.value.find((unit) => unit.id === equipmentTargetId.value),
+  );
+  const combinedEquipment = computed(() =>
+    getCombinedEquipments(equipmentTarget.value?.equipments, {
+      equipments: props.equipments,
+    }),
+  );
+  function openEquipment(id) {
+    equipmentTargetId.value =
+      id ?? equipmentTarget.value?.id ?? units.value[0]?.id ?? null;
+    equipmentDialog.value.showModal();
+  }
   const equipmentEntries = computed(() =>
     Object.entries(
       equipmentBag.value.reduce((counts, name) => {
@@ -434,55 +618,179 @@
   );
   const sidebarTabs = [
     { id: "history", label: "策略轴" },
-    { id: "teammates", label: "队友卡牌" },
-    { id: "probability", label: "概率参考" },
+    { id: "settlement", label: "结算" },
+    { id: "probability", label: "听牌概率" },
   ];
   const sidebarTab = ref("history");
   const operatorNames = computed(() => Object.keys(props.operators));
   const teammateEntries = computed(() =>
     Object.entries(teammateCopies.value).filter(([, count]) => count > 0),
   );
-  const targetName = ref(operatorNames.value[0]);
-  const candidates = computed(() =>
-    shopCandidates(
+  const previewLevel = ref(0);
+  const analysisLevel = computed(() => previewLevel.value || level.value);
+  const refreshCount = ref(1);
+  const targets = ref([]);
+  const pool = computed(() =>
+    shopPool(
       props.operators,
       units.value,
       teammateCopies.value,
-      level.value,
+      analysisLevel.value,
     ),
   );
-  const targetChance = computed(
-    () =>
-      `${candidates.value.includes(targetName.value) ? (100 / candidates.value.length).toFixed(1) : "0"}%`,
+  const availableTargets = computed(() =>
+    shopPool(props.operators, [], {}, analysisLevel.value)
+      .map((card) => card.name)
+      .filter((name) => !targets.value.includes(name)),
   );
+  const odds = computed(() =>
+    targets.value.length &&
+    Number.isSafeInteger(refreshCount.value) &&
+    refreshCount.value >= 0
+      ? listeningOdds(
+          pool.value,
+          analysisLevel.value,
+          targets.value,
+          refreshCount.value,
+          miracleActive.value,
+        )
+      : null,
+  );
+  const percent = (value) =>
+    new Intl.NumberFormat("zh-CN", {
+      style: "percent",
+      maximumFractionDigits: 2,
+    }).format(value);
+  function addTarget(event) {
+    targets.value.push(event.target.value);
+    event.target.value = "";
+  }
+  function updateTargetCopies(name, event) {
+    setTeammateCopies(name, event.target.valueAsNumber);
+    event.target.value = teammateCopies.value[name] || 0;
+  }
+  const fieldId = ref("02");
+  const settlementGroups = [
+    { id: "core", label: "阵营" },
+    { id: "additional", label: "盟约" },
+  ];
+  const settlementGroup = ref("additional");
+  const visibleCovenants = computed(() =>
+    getCovenantsByGroup(props, settlementGroup.value),
+  );
+  function updateLayers(name, event) {
+    setLayers(name, event.target.valueAsNumber);
+    event.target.value = layers.value[name] || 0;
+  }
   function place(id, x, y) {
     const unit = units.value.find((item) => item.id === id);
     unit.x = x;
     unit.y = y;
     unit.direction ??= 1;
-    record(`${unit.name} 已部署至 ${x + 1}列${y + 1}行 · 可在地图下方调整朝向`);
+    notify(`${unit.name} 已部署至 ${x + 1}列${y + 1}行 · 可在地图下方调整朝向`);
   }
   function withdraw(id) {
     const unit = units.value.find((item) => item.id === id);
     delete unit.x;
     delete unit.y;
-    record(`${unit.name} 已撤回整备区`);
+    notify(`${unit.name} 已撤回整备区`);
   }
   function face(id, direction) {
     const unit = units.value.find((item) => item.id === id);
     unit.direction = direction;
-    record(`${unit.name} 朝向已设为${["上", "右", "下", "左"][direction]}`);
+    notify(`${unit.name} 朝向已设为${["上", "右", "下", "左"][direction]}`);
   }
   function changeField(id) {
+    fieldId.value = id;
     for (const unit of units.value) {
       delete unit.x;
       delete unit.y;
     }
-    record(`已切换战场 #${id} · 干员已返回整备区`);
+    notify(`已切换战场 #${id} · 干员已返回整备区`);
   }
 </script>
 
 <style scoped>
+  .group-switch {
+    display: flex;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+  .group-switch button {
+    flex: 1;
+  }
+  .group-switch button[aria-pressed="true"] {
+    border-color: #79cbb8;
+    color: #b9f4e4;
+    background: #28423e;
+  }
+  .layer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+  .layer-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    padding: 5px 2px;
+    border: 1px solid #40505a;
+    border-radius: 4px;
+  }
+  .layer-card img {
+    width: 28px;
+    height: 28px;
+    object-fit: contain;
+  }
+  .layer-card input {
+    width: 90%;
+    text-align: center;
+  }
+  .layer-card small {
+    font-size: 10px;
+    color: #acbdc8;
+  }
+  .equipment-target {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 8px 0;
+  }
+  .battle-effect input {
+    width: 70px;
+  }
+  .battle-effect small {
+    color: #a6b5bf;
+    font-size: 12px;
+  }
+  .battle-effect {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 12px 0;
+  }
+  .battle-effect span {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .equipment-target select {
+    min-width: 0;
+    max-width: 78%;
+  }
+  .worn-equipment {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 12px 0;
+  }
+  .equipment-inventory li > div {
+    flex: 1;
+    min-width: 0;
+  }
   .equipment-card {
     border-color: #817858;
   }
@@ -636,24 +944,6 @@
     line-height: 1;
     font-variant-numeric: tabular-nums;
     animation: feedback-in 0.25s ease-out;
-  }
-  .miracle {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    flex-wrap: wrap;
-    font-size: 11px;
-    color: #acbdc8;
-  }
-  .miracle input {
-    width: 58px;
-    padding: 4px;
-  }
-  .miracle span {
-    color: #889aa8;
-  }
-  .miracle span.active {
-    color: #e8d089;
   }
   .next-round {
     margin-left: auto;
@@ -1008,36 +1298,42 @@
     padding: 4px 6px;
     font-size: 11px;
   }
-  .probability {
-    margin-top: 16px;
-    padding: 18px;
-    background: #263b3b;
+  .odds-inputs,
+  .listen-row,
+  .odds-results > div {
     display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 6px;
-    border-radius: 6px;
+    justify-content: space-between;
+    gap: 8px;
+    margin: 10px 0;
   }
-  .probability strong {
-    color: #a0ead3;
-    font-size: 32px;
-  }
-  .probability span {
-    font-size: 11px;
-    color: #a4b6c3;
-  }
-  .miracle-note {
-    border-top: 1px solid #394b55;
-    padding-top: 16px;
+  .odds-inputs label,
+  .listen-row label,
+  .listen-row small {
+    display: block;
     font-size: 12px;
   }
-  .miracle-note strong {
-    color: #dfcc98;
+  .odds-inputs input,
+  .listen-row input {
+    display: block;
+    width: 60px;
   }
-  .miracle-note p {
-    margin-top: 8px;
+  .odds-inputs select {
+    display: block;
+  }
+  .listen-row > div {
+    flex: 1;
+  }
+  .listen-row small {
     color: #a6b5bf;
-    line-height: 1.8;
+  }
+  .odds-results {
+    padding: 2px 10px;
+    background: #203431;
+    border-radius: 4px;
+  }
+  .odds-results strong {
+    color: #a3e3d1;
   }
   .reward-dialog {
     width: min(520px, 95vw);
@@ -1095,9 +1391,6 @@
     }
     .summary {
       gap: 12px;
-    }
-    .miracle > span {
-      display: none;
     }
     .shop-state {
       font-size: 10px;
@@ -1167,9 +1460,6 @@
     }
     .funds {
       padding-left: 10px;
-    }
-    .miracle {
-      margin-left: auto;
     }
     .next-round {
       width: 100%;

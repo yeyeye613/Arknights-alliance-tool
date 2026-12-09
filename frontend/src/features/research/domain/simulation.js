@@ -12,9 +12,15 @@ export const operatorTier = (operators, name) =>
 export const operatorPrice = (operators, name) =>
   OPERATOR_PRICES[operatorTier(operators, name) - 1];
 
+const isShopOperator = (name) =>
+  name !== "“暴躁铁皮”" && name !== "暴躁铁皮" && name !== "盟约·辅助干员";
+
 export function drawShopEquipment(equipments, level, random = Math.random) {
   const candidates = Object.keys(equipments).filter(
-    (name) => equipments[name].tier <= level,
+    (name) =>
+      equipments[name].tier <= level &&
+      !equipments[name].parts &&
+      name !== "终极维式重锤",
   );
   return candidates.length
     ? candidates[Math.floor(random() * candidates.length)]
@@ -29,22 +35,77 @@ export function remainingCopies(operators, units, teammateCopies, name) {
   return Math.max(0, TIER_COPIES[tier - 1] - own - (teammateCopies[name] || 0));
 }
 
-export function shopCandidates(
+export function shopPool(
   operators,
   units,
   teammateCopies,
   level,
   reserved = [],
-  exactTier = false,
 ) {
-  return Object.keys(operators).filter((name) => {
-    const tier = operatorTier(operators, name);
-    const held = reserved.filter((card) => card === name).length;
-    return (
-      (exactTier ? tier === level : tier <= level) &&
-      remainingCopies(operators, units, teammateCopies, name) > held
-    );
-  });
+  return Object.keys(operators)
+    .filter(
+      (name) => isShopOperator(name) && operatorTier(operators, name) <= level,
+    )
+    .map((name) => ({
+      name,
+      tier: operatorTier(operators, name),
+      copies:
+        remainingCopies(operators, units, teammateCopies, name) -
+        reserved.filter((card) => card === name).length,
+    }))
+    .filter((card) => card.copies > 0);
+}
+
+// 每次 D 先归还上一刷未买的卡。同一刷内按剩余副本无放回抽取。
+export function listeningOdds(pool, level, targets, refreshes, miracle) {
+  const slots = SHOP_SLOTS[level - 1];
+  const total = pool.reduce((sum, card) => sum + card.copies, 0);
+  const exactTotal = pool
+    .filter((card) => card.tier === level)
+    .reduce((sum, card) => sum + card.copies, 0);
+  const cards = targets.map((name) => pool.find((card) => card.name === name));
+  function miss(selected) {
+    let copies = 0,
+      exactCopies = 0;
+    for (const card of selected) {
+      if (!card) continue;
+      copies += card.copies;
+      if (card.tier === level) exactCopies += card.copies;
+    }
+    let probability = 1,
+      available = total,
+      ordinary = slots;
+    if (miracle) {
+      ordinary--;
+      if (exactTotal) {
+        probability = 1 - exactCopies / exactTotal;
+        available--;
+      }
+    }
+    for (let slot = 0; slot < Math.min(ordinary, available); slot++) {
+      probability *= Math.max(0, 1 - copies / (available - slot));
+    }
+    return probability ** refreshes;
+  }
+  const any = 1 - miss(cards);
+  // 容斥：扣除每一种“至少一个目标全程未出现”的情况。
+  let all = 1;
+  function subsets(start, selected, sign) {
+    for (let i = start; i < cards.length; i++) {
+      selected.push(cards[i]);
+      all += sign * miss(selected);
+      subsets(i + 1, selected, -sign);
+      selected.pop();
+    }
+  }
+  if (refreshes && cards.every(Boolean) && cards.length <= slots * refreshes)
+    subsets(0, [], -1);
+  else all = 0;
+  return {
+    any,
+    all: Math.max(0, Math.min(any, all)),
+    individual: cards.map((card) => 1 - miss([card])),
+  };
 }
 
 export function drawShop(
@@ -59,18 +120,21 @@ export function drawShop(
     { length: SHOP_SLOTS[level - 1] },
     (_, index) => retained[index] || null,
   );
+  const pool = shopPool(operators, units, teammateCopies, level, result);
   const draw = (exactTier) => {
-    const candidates = shopCandidates(
-      operators,
-      units,
-      teammateCopies,
-      level,
-      result,
-      exactTier,
-    );
-    return candidates.length
-      ? candidates[Math.floor(random() * candidates.length)]
-      : null;
+    const candidates = exactTier
+      ? pool.filter((card) => card.tier === level)
+      : pool;
+    const total = candidates.reduce((sum, card) => sum + card.copies, 0);
+    if (!total) return null;
+    let ticket = Math.floor(random() * total);
+    for (const card of candidates) {
+      if (ticket < card.copies) {
+        card.copies--;
+        return card.name;
+      }
+      ticket -= card.copies;
+    }
   };
   const last = result.length - 1;
   // 先预留保底，避免普通栏位抽完本阶最后一张；冻结中的已有卡牌保持原样。
@@ -92,8 +156,9 @@ export function drawPromotionReward(
 ) {
   const available = Object.keys(operators).filter(
     (name) =>
+      isShopOperator(name) &&
       remainingCopies(operators, units, teammateCopies, name) >
-      reserved.filter((card) => card === name).length,
+        reserved.filter((card) => card === name).length,
   );
   const result = [];
   for (const tier of [Math.min(6, level + 1), Math.min(5, level)]) {
@@ -117,6 +182,7 @@ export function recruit(units, name, nextId) {
     return {
       units: [...units, { id: nextId, name, copies: 1 }],
       promoted: false,
+      returnedEquipment: [],
     };
   const first = matching.find((unit) => unit.x !== undefined) || matching[0];
   return {
@@ -124,5 +190,8 @@ export function recruit(units, name, nextId) {
       .filter((unit) => !matching.some((matched) => matched.id === unit.id))
       .concat({ ...first, copies: 3 }),
     promoted: true,
+    returnedEquipment: matching
+      .filter((unit) => unit.id !== first.id)
+      .flatMap((unit) => unit.equipments || []),
   };
 }

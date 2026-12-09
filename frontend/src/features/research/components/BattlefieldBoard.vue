@@ -16,50 +16,70 @@
     </header>
     <div class="map-stage" :style="{ '--map-image': `url(${mapUrl})` }">
       <div class="map" role="group" aria-label="地图部署格">
-        <button
-          v-for="cell in cells"
-          :key="cell.id"
-          class="deployment-cell"
-          :class="[
-            `terrain-${cell.terrain === '#' ? 'void' : cell.terrain}`,
-            {
-              deployable: cell.deployable,
-              occupied: occupants[cell.id],
-              selected: occupants[cell.id]?.id === selectedId,
-              target: drag?.cellId === cell.id,
-              invalid: drag?.cellId === cell.id && !canPlace(cell, drag.id),
-            },
-          ]"
-          :data-cell="cell.id"
-          :aria-label="`${cell.x + 1}列${cell.y + 1}行 · ${cell.label}${occupants[cell.id] ? ` · ${occupants[cell.id].name}` : ''}`"
-          :aria-pressed="
-            !!occupants[cell.id] && occupants[cell.id].id === selectedId
-          "
-          @pointerdown="
-            occupants[cell.id] && startDrag($event, occupants[cell.id].id)
-          "
-          @click="clickCell(cell)"
-          @dragstart.prevent
-        >
-          <template v-if="occupants[cell.id]">
-            <img
-              :src="getAvatarUrl(occupants[cell.id].name)"
-              alt=""
-              draggable="false"
-            />
-            <span class="deployed-name">{{ occupants[cell.id].name }}</span>
-            <b class="direction">{{ arrows[occupants[cell.id].direction] }}</b>
-            <i v-if="occupants[cell.id].copies === 3" class="elite">精锐</i>
-          </template>
-          <template v-else
-            ><span class="terrain-label">{{
-              cell.terrain === "." ? "" : cell.label
-            }}</span
-            ><small v-if="cell.deployable" class="coordinate"
-              >{{ cell.x + 1 }},{{ cell.y + 1 }}</small
-            ></template
+        <div v-for="cell in cells" :key="cell.id" class="cell-wrapper">
+          <button
+            class="deployment-cell"
+            :class="[
+              `terrain-${cell.terrain === '#' ? 'void' : cell.terrain}`,
+              {
+                deployable: cell.deployable,
+                occupied: occupants[cell.id],
+                selected: occupants[cell.id]?.id === selectedId,
+                target: drag?.cellId === cell.id,
+                invalid: drag?.cellId === cell.id && !canPlace(cell, drag.id),
+              },
+            ]"
+            :data-cell="cell.id"
+            :aria-label="`${cell.x + 1}列${cell.y + 1}行 · ${cell.label}${occupants[cell.id] ? ` · ${occupants[cell.id].name}` : ''}`"
+            :aria-pressed="
+              !!occupants[cell.id] && occupants[cell.id].id === selectedId
+            "
+            @pointerdown="
+              occupants[cell.id] && startDrag($event, occupants[cell.id].id)
+            "
+            @click="clickCell(cell)"
+            @dragstart.prevent
           >
-        </button>
+            <template v-if="occupants[cell.id]">
+              <img
+                :src="getAvatarUrl(occupants[cell.id].name)"
+                alt=""
+                draggable="false"
+              />
+              <span class="deployed-name">{{ occupants[cell.id].name }}</span>
+              <b class="direction">{{
+                arrows[occupants[cell.id].direction]
+              }}</b>
+              <i v-if="occupants[cell.id].copies === 3" class="elite">精锐</i>
+              <span class="equipment-icons"
+                ><img
+                  v-for="name in occupants[cell.id].equipments"
+                  :key="name"
+                  :src="getEquipmentIconUrl(name)"
+                  :alt="name"
+                  :title="name"
+              /></span>
+            </template>
+            <template v-else
+              ><span class="terrain-label">{{
+                cell.terrain === "." ? "" : cell.label
+              }}</span
+              ><small v-if="cell.deployable" class="coordinate"
+                >{{ cell.x + 1 }},{{ cell.y + 1 }}</small
+              ></template
+            >
+          </button>
+          <button
+            v-if="occupants[cell.id]"
+            class="unit-sell"
+            :aria-label="`出售 ${occupants[cell.id].name}，获得 1 资金`"
+            title="出售，获得 1 资金"
+            @pointerdown.stop
+            @click.stop="emit('sell', occupants[cell.id].id)"
+          >
+            ×
+          </button>
+        </div>
       </div>
     </div>
     <div class="placement-tools">
@@ -79,7 +99,9 @@
           <button @click="emit('withdraw', selectedId)">撤回整备区</button>
         </template>
         <span v-else>点击亮格部署</span>
-        <button class="sell" @click="emit('sell', selectedId)">出售 +1</button>
+        <button @click="emit('equipment', selectedId)">
+          装备 {{ selectedUnit.equipments?.length || 0 }}/2
+        </button>
         <button aria-label="取消选择" @click="selectedId = null">×</button>
       </template>
       <span v-else>拖动或点选部署 · 放置后选择朝向 · 已部署干员可再次拖动</span>
@@ -117,13 +139,23 @@
               draggable="false"
             /><span>{{ unit.name }}</span
             ><b v-if="unit.copies === 3">精锐</b>
+            <span class="equipment-icons"
+              ><img
+                v-for="name in unit.equipments"
+                :key="name"
+                :src="getEquipmentIconUrl(name)"
+                :alt="name"
+                :title="name"
+            /></span>
           </button>
           <button
             class="unit-sell"
             :aria-label="`出售 ${unit.name}，获得 1 资金`"
-            @click="emit('sell', unit.id)"
+            title="出售，获得 1 资金"
+            @pointerdown.stop
+            @click.stop="emit('sell', unit.id)"
           >
-            出售 +1
+            ×
           </button>
         </div>
         <p v-if="!bench.length" class="empty-bench">
@@ -155,7 +187,7 @@
     BATTLEFIELDS,
     deploymentCells,
   } from "@/features/research/domain/battlefields.js";
-  import { getAvatarUrl } from "@/shared/lib/assets.js";
+  import { getAvatarUrl, getEquipmentIconUrl } from "@/shared/lib/assets.js";
 
   const props = defineProps({ units: { type: Array, required: true } });
   const emit = defineEmits([
@@ -163,6 +195,7 @@
     "withdraw",
     "face",
     "sell",
+    "equipment",
     "change-field",
     "notify",
   ]);
@@ -311,6 +344,32 @@
 </script>
 
 <style scoped>
+  .cell-wrapper {
+    position: relative;
+    min-width: 0;
+    min-height: 0;
+  }
+  .cell-wrapper > .deployment-cell {
+    width: 100%;
+    height: 100%;
+  }
+  .equipment-icons,
+  .unit-select .equipment-icons {
+    position: absolute;
+    bottom: 18px;
+    left: 2px;
+    right: auto;
+    display: flex;
+    gap: 2px;
+    background: #182229dd;
+  }
+  .equipment-icons img,
+  .unit-select .equipment-icons img,
+  .deployment-cell .equipment-icons img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+  }
   .battlefield {
     display: flex;
     flex-direction: column;
@@ -465,7 +524,7 @@
   }
   .direction {
     position: absolute;
-    right: 3px;
+    right: 17px;
     top: 0;
     color: #ffe188;
     font-size: 23px;
@@ -517,10 +576,6 @@
     border-color: #79e6d2;
     color: #a7ffee;
   }
-  .placement-tools .sell {
-    margin-left: auto;
-    color: #e7bb96;
-  }
   .bench {
     flex: none;
     display: flex;
@@ -548,15 +603,17 @@
     gap: 8px;
     overflow-x: auto;
     height: 74px;
+    padding: 6px 4px;
     scrollbar-width: thin;
   }
   .unit {
+    position: relative;
     flex: 0 0 72px;
     display: flex;
     flex-direction: column;
     border: 1px solid #46535a;
     border-radius: 4px;
-    overflow: hidden;
+    overflow: visible;
   }
   .unit-select {
     position: relative;
@@ -596,11 +653,19 @@
     color: #ffe188;
   }
   .unit-sell {
-    padding: 2px;
-    font-size: 10px;
+    position: absolute;
+    top: -5px;
+    right: -5px;
+    z-index: 2;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    font-size: 15px;
+    line-height: 20px;
     border: 0;
-    border-radius: 0;
-    color: #b1bec7;
+    border-radius: 50%;
+    background: #d74b50;
+    color: white;
   }
   .empty-bench {
     margin: auto;
@@ -683,10 +748,6 @@
     .unit-select span {
       font-size: 10px;
       line-height: 13px;
-    }
-    .unit-sell {
-      font-size: 10px;
-      padding: 1px;
     }
     .bench-heading {
       width: 94px;

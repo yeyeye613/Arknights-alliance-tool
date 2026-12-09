@@ -1,4 +1,14 @@
 import { computed, ref, watch } from "vue";
+import { equipToOperator, removeOperatorEquipment } from "@/features/equipment";
+import { getEffectiveOperatorCovenants } from "@/entities/operator";
+import {
+  adjacentUnit,
+  battleTriggerLimit,
+  obtainedEquipment,
+  simulationCovenants,
+  traitLayerChanges,
+  triggeredTraits,
+} from "@/features/research/domain/simulationEffects.js";
 import {
   drawPromotionReward,
   drawShop,
@@ -13,7 +23,7 @@ import {
   upgradeCost,
 } from "@/features/research/domain/simulation.js";
 
-export function useSimulation(operators, equipments) {
+export function useSimulation(operators, equipments, covenants = ref({})) {
   const round = ref(1),
     level = ref(1),
     roundsSinceUpgrade = ref(0);
@@ -23,8 +33,45 @@ export function useSimulation(operators, equipments) {
   const shopEquipment = ref(null),
     equipmentBag = ref([]);
   const rewards = ref([]),
-    frozen = ref(false),
-    miracle = ref(0);
+    frozen = ref(false);
+  const layers = ref({}),
+    freeRefreshes = ref(0),
+    battleCounts = ref({});
+  const finished = ref(false);
+  const foresightPeak = ref(0),
+    miracleUnlocked = ref(false);
+  const roundRefreshes = ref(0),
+    roundObtained = ref(0),
+    roundSpent = ref(0);
+  const version = computed(() => ({
+    operators: operators.value,
+    equipments: equipments.value,
+    covenants: covenants.value,
+  }));
+  const activeCovenants = computed(() =>
+    simulationCovenants(units.value, version.value),
+  );
+  const miracle = computed({
+    get: () => layers.value["奇迹"] || 0,
+    set: (value) => setLayers("奇迹", value),
+  });
+  const foresight = computed({
+    get: () => layers.value["远见"] || 0,
+    set: (value) => setLayers("远见", value),
+  });
+  const investor = computed({
+    get: () => layers.value["投资人"] || 0,
+    set: (value) => setLayers("投资人", value),
+  });
+  const investorMultiplier = computed(() =>
+    activeCovenants.value["投资人"] ? (investor.value >= 100 ? 3 : 2) : 1,
+  );
+  const miracleChance = computed(() =>
+    activeCovenants.value["奇迹"]
+      ? Math.min(1, (18 + 0.25 * miracle.value) / 100)
+      : 0,
+  );
+  const refreshPrice = computed(() => (freeRefreshes.value > 0 ? 0 : 1));
   const extraIncome = ref(0),
     teammateCopies = ref({});
   const teammateName = ref(Object.keys(operators.value)[0]),
@@ -33,9 +80,149 @@ export function useSimulation(operators, equipments) {
     message = ref("购买干员后，拖入亮起的部署格；也可点选干员再点格子。");
   const feedbackId = ref(0);
   let nextId = 1;
-  const miracleActive = computed(
-    () => Number.isFinite(miracle.value) && miracle.value >= 100,
+  const miracleActive = computed(() => miracleUnlocked.value);
+  watch(
+    miracle,
+    (value) => {
+      if (value >= 100) miracleUnlocked.value = true;
+    },
+    { flush: "sync" },
   );
+  watch(
+    foresight,
+    (value) => {
+      if (value <= foresightPeak.value) return;
+      const income =
+        (Math.floor(value / 10) - Math.floor(foresightPeak.value / 10)) * 2;
+      foresightPeak.value = value;
+      if (income) {
+        money.value += income;
+        record(`远见达到 ${value} 层 · +${income} 资金`);
+      }
+    },
+    { flush: "sync" },
+  );
+  const battleEffects = computed(() =>
+    units.value
+      .filter((unit) => unit.x !== undefined)
+      .flatMap((unit) =>
+        triggeredTraits(unit, operators.value).flatMap((trait, index) => {
+          if (
+            !/战斗|开启技能|部署时/.test(trait.trigger || "") ||
+            !/层数\+/.test(trait.description)
+          )
+            return [];
+          const key = `${unit.id}:${index}`;
+          return [
+            {
+              key,
+              unit,
+              trait,
+              limit: battleTriggerLimit(trait),
+              count: battleCounts.value[key] ?? battleTriggerLimit(trait),
+            },
+          ];
+        }),
+      ),
+  );
+  function setLayers(name, value) {
+    if (!Number.isSafeInteger(value) || value < 0)
+      return notify("盟约层数请输入非负整数");
+    layers.value[name] = value;
+  }
+  function purchasePrice(name) {
+    const discount =
+      (foresightPeak.value >= 80 ? 1 : 0) +
+      (foresightPeak.value >= 150 ? 1 : 0);
+    return Math.max(
+      0,
+      operatorPrice(operators.value, name) -
+        (operators.value[name].covenants?.includes("远见") ? discount : 0),
+    );
+  }
+  function applyLayers(changes) {
+    for (const [name, amount] of Object.entries(changes)) {
+      if (amount) layers.value[name] = (layers.value[name] || 0) + amount;
+    }
+  }
+  function effectContext() {
+    return {
+      units: units.value,
+      version: version.value,
+      active: activeCovenants.value,
+      layers: layers.value,
+      refreshes: roundRefreshes.value,
+      obtained: roundObtained.value,
+      spent: roundSpent.value,
+      level: level.value,
+    };
+  }
+  function runTrait(unit, trait, battleEvents) {
+    const changes = traitLayerChanges(unit, trait, {
+      ...effectContext(),
+      battleEvents,
+    });
+    applyLayers(changes);
+    const details = Object.entries(changes)
+      .filter(([, amount]) => amount)
+      .map(([name, amount]) => `${name} +${amount}`);
+    if (details.length)
+      record(`${unit.name} · ${trait.trigger} · ${details.join("、")}`);
+    if (trait.trigger !== "获得时") return;
+    const reward = obtainedEquipment(unit, trait, equipments.value);
+    if (reward) {
+      // 凯瑟琳暂按形态对应的候选锤子等概率抽取。
+      const choices = reward.choices || reward.names;
+      const gained = Array.from(
+        { length: reward.count || 1 },
+        () => choices[Math.floor(Math.random() * choices.length)],
+      );
+      equipmentBag.value.push(...gained);
+      record(`${unit.name} 获得装备：${gained.join("、")}`);
+    }
+    if (/获得[一两12]次?免费刷新/.test(trait.description)) {
+      let amount = /获得[两2]/.test(trait.description) ? 2 : 1;
+      if (trait.description.includes("触发2次后升级")) {
+        unit.refreshTriggers = (unit.refreshTriggers || 0) + 1;
+        amount = Math.min(3, 1 + Math.floor((unit.refreshTriggers - 1) / 2));
+      }
+      freeRefreshes.value += amount;
+      record(`${unit.name} · 免费刷新 +${amount}`);
+    }
+  }
+  function triggerObtained(unit) {
+    const times = investorMultiplier.value;
+    for (let count = 0; count < times; count += 1) {
+      for (const trait of triggeredTraits(unit, operators.value).filter(
+        (item) => item.trigger === "获得时",
+      ))
+        runTrait(unit, trait);
+    }
+  }
+  function settlePhase(phase) {
+    for (const unit of units.value) {
+      for (const trait of triggeredTraits(unit, operators.value)) {
+        if (unit.x === undefined && !trait.description.includes("整备区也生效"))
+          continue;
+        const matches =
+          phase === "start"
+            ? /进入休整期时|休整期开始时/.test(trait.trigger || "")
+            : trait.trigger === "休整期结束时";
+        if (!matches) continue;
+        runTrait(unit, trait);
+        if (trait.description.includes("其他干员的“获得时”")) {
+          for (
+            let distance = 1;
+            distance <= (unit.copies === 3 ? 2 : 1);
+            distance += 1
+          ) {
+            const target = adjacentUnit(unit, units.value, distance);
+            if (target) triggerObtained(target);
+          }
+        }
+      }
+    }
+  }
   const cost = computed(() =>
     level.value === 6 ? 0 : upgradeCost(level.value, roundsSinceUpgrade.value),
   );
@@ -46,9 +233,27 @@ export function useSimulation(operators, equipments) {
     message.value = text;
     feedbackId.value += 1;
   }
+  let transactionEffects = null;
   function record(action) {
+    if (transactionEffects) {
+      transactionEffects.set(action, (transactionEffects.get(action) || 0) + 1);
+      return;
+    }
     history.value.push({ round: round.value, action });
     notify(action);
+  }
+  function recordTransaction(action, settle) {
+    const effects = new Map();
+    transactionEffects = effects;
+    try {
+      settle();
+    } finally {
+      transactionEffects = null;
+    }
+    const details = Array.from(effects, ([text, count]) =>
+      count > 1 ? `${text} ×${count}` : text,
+    );
+    record([action, ...details].join(" ｜ "));
   }
   function refill(retained = [], retainedEquipment = null) {
     shop.value = drawShop(
@@ -87,25 +292,24 @@ export function useSimulation(operators, equipments) {
   watch(teammateName, (name) => {
     teammateAmount.value = teammateCopies.value[name] || 0;
   });
-  function setTeammateCopies() {
-    const name = teammateName.value;
+  function setTeammateCopies(
+    name = teammateName.value,
+    amount = teammateAmount.value,
+  ) {
     const available =
       remainingCopies(operators.value, units.value, {}, name) -
       shop.value.filter((card) => card === name).length;
-    if (
-      !Number.isInteger(teammateAmount.value) ||
-      teammateAmount.value < 0 ||
-      teammateAmount.value > available
-    ) {
+    if (!Number.isInteger(amount) || amount < 0 || amount > available) {
       return notify(
         `队友占池请输入 0～${available} 的整数（已扣除己方与商店持有）`,
       );
     }
     teammateCopies.value = {
       ...teammateCopies.value,
-      [name]: teammateAmount.value,
+      [name]: amount,
     };
-    record(`已录入队友持有 ${name} ×${teammateAmount.value}`);
+    if (teammateName.value === name) teammateAmount.value = amount;
+    record(`已录入队友持有 ${name} ×${amount}`);
   }
   function upgrade() {
     if (level.value === 6) return notify("商店已达到最高等级");
@@ -113,6 +317,7 @@ export function useSimulation(operators, equipments) {
       return notify(`升级还需 ${cost.value - money.value} 资金`);
     const spent = cost.value;
     money.value -= spent;
+    roundSpent.value += spent;
     level.value += 1;
     roundsSinceUpgrade.value = 0;
     while (shop.value.length < SHOP_SLOTS[level.value - 1])
@@ -122,17 +327,40 @@ export function useSimulation(operators, equipments) {
     );
   }
   function refresh() {
-    if (money.value < 1) return notify("资金不足，刷新需要 1 资金");
-    money.value -= 1;
+    const price = refreshPrice.value;
+    if (money.value < price) return notify("资金不足，刷新需要 1 资金");
+    money.value -= price;
+    roundSpent.value += price;
+    if (!price) freeRefreshes.value -= 1;
+    roundRefreshes.value += 1;
     refill();
+    if (miracleChance.value && Math.random() < miracleChance.value) {
+      freeRefreshes.value += 1;
+      record("奇迹触发 · 下次刷新免费");
+    }
     logShop();
     record(
-      `商店已刷新 · −1 资金${miracleActive.value ? " · 最右栏为本阶保底" : ""}${frozen.value ? " · 继续保持冻结" : ""}`,
+      `商店已刷新 · ${price ? "−1 资金" : "免费"}${freeRefreshes.value ? ` · 剩余免费刷新 ${freeRefreshes.value} 次` : ""}${miracleActive.value ? " · 最右栏为本阶保底" : ""}${frozen.value ? " · 继续保持冻结" : ""}`,
     );
   }
   function obtain(name) {
+    const beforeEliteIds = new Set(
+      units.value.filter((unit) => unit.copies === 3).map((unit) => unit.id),
+    );
     const outcome = recruit(units.value, name, nextId++);
     units.value = outcome.units;
+    equipmentBag.value.push(...outcome.returnedEquipment);
+    roundObtained.value += 1;
+    const unit = outcome.promoted
+      ? units.value.find(
+          (item) =>
+            item.name === name &&
+            item.copies === 3 &&
+            item.id !== nextId - 1 &&
+            !beforeEliteIds.has(item.id),
+        )
+      : units.value.find((item) => item.id === nextId - 1);
+    triggerObtained(unit);
     if (outcome.promoted) {
       record(`${name} 三合一晋升精锐 · 保留已部署站位`);
       const choices = drawPromotionReward(
@@ -149,18 +377,18 @@ export function useSimulation(operators, equipments) {
   function buy(index) {
     const name = shop.value[index];
     if (!name) return;
-    const price = operatorPrice(operators.value, name);
+    const price = purchasePrice(name);
     if (money.value < price)
       return notify(`招募 ${name} 还需 ${price - money.value} 资金`);
     money.value -= price;
+    roundSpent.value += price;
     shop.value[index] = null;
-    record(`已招募 ${name} · −${price} 资金 · 已加入整备区`);
-    obtain(name);
+    recordTransaction(`已招募 ${name} · −${price} 资金`, () => obtain(name));
   }
   function takeReward(name) {
+    if (!rewards.value[0]?.includes(name)) return;
     rewards.value.shift();
-    record(`已领取免费干员 ${name}`);
-    obtain(name);
+    recordTransaction(`已领取免费干员 ${name}`, () => obtain(name));
   }
   function buyEquipment() {
     const name = shopEquipment.value;
@@ -169,23 +397,49 @@ export function useSimulation(operators, equipments) {
     if (money.value < price)
       return notify(`购买 ${name} 还需 ${price - money.value} 资金`);
     money.value -= price;
+    roundSpent.value += price;
     equipmentBag.value.push(name);
     shopEquipment.value = null;
     record(`已购买 ${name} · −${price} 资金 · 已放入装备包`);
   }
   function sell(id) {
     const unit = units.value.find((item) => item.id === id);
+    const returned = unit.equipments || [];
+    equipmentBag.value.push(...returned);
     units.value = units.value.filter((item) => item.id !== id);
     money.value += 1;
     record(
-      `已出售 ${unit.name}${unit.copies === 3 ? "（精锐）" : ""} · +1 资金`,
+      `已出售 ${unit.name}${unit.copies === 3 ? "（精锐）" : ""} · +1 资金${returned.length ? " ｜ 返还 " + returned.join("、") : ""}`,
     );
   }
-  function nextRound() {
-    if (round.value >= 14) return;
+  function nextRound(fieldId = "02") {
+    if (finished.value) return;
+    const positions = units.value
+      .filter((unit) => unit.x !== undefined)
+      .sort((a, b) => a.y - b.y || a.x - b.x)
+      .map(
+        (unit) =>
+          `${unit.name}（${unit.x + 1}列${unit.y + 1}行 ${["↑", "→", "↓", "←"][unit.direction ?? 1]}）`,
+      );
+    record(`最终站位 #${fieldId} · ${positions.join("、") || "无人部署"}`);
+    const previousMoney = money.value;
+    settlePhase("end");
+    for (const effect of battleEffects.value)
+      runTrait(effect.unit, effect.trait, effect.count);
+    const earned = money.value - previousMoney;
+    if (round.value === 14) {
+      finished.value = true;
+      record("第 14 回合已结算 · 对局结束");
+      return;
+    }
     round.value += 1;
     roundsSinceUpgrade.value += 1;
-    money.value = incomeForRound(round.value);
+    money.value = incomeForRound(round.value) + earned;
+    roundRefreshes.value = 0;
+    roundObtained.value = 0;
+    roundSpent.value = 0;
+    battleCounts.value = {};
+    settlePhase("start");
     extraIncome.value = 0;
     const wasFrozen = frozen.value;
     refill(wasFrozen ? shop.value : [], wasFrozen ? shopEquipment.value : null);
@@ -195,7 +449,61 @@ export function useSimulation(operators, equipments) {
       `第 ${round.value} 回合 · 资金重置为 ${money.value} · ${wasFrozen ? "已保留冻结卡牌并补位，冻结已解除" : "商店已自动刷新"}`,
     );
   }
+  function equip(id, name) {
+    const unit = units.value.find((item) => item.id === id);
+    const index = equipmentBag.value.indexOf(name);
+    if (!unit || index < 0) return notify("请先选择干员和装备包中已有的装备");
+    const result = equipToOperator(unit, name);
+    if (!result.ok)
+      return notify(
+        result.reason === "duplicated"
+          ? "不能重复穿戴同名装备"
+          : "每名干员最多穿戴两件装备",
+      );
+    equipmentBag.value.splice(index, 1);
+    if (name === "盟约之币") money.value += unit.copies === 3 ? 2 : 1;
+    else if (name === "随身身份牌")
+      applyLayers(
+        Object.fromEntries(
+          getEffectiveOperatorCovenants(unit, version.value).map((covenant) => [
+            covenant,
+            unit.copies === 3 ? 6 : 3,
+          ]),
+        ),
+      );
+    else unit.equipments = result.equipments;
+    record(
+      `${unit.name} ${name === "盟约之币" || name === "随身身份牌" ? "使用" : "装备"}了 ${name}`,
+    );
+  }
+  function unequip(id, slot) {
+    const unit = units.value.find((item) => item.id === id);
+    const name = unit.equipments[slot];
+    equipmentBag.value.push(name);
+    unit.equipments = removeOperatorEquipment(unit, slot);
+    record(`${unit.name} 卸下了 ${name} · 已放回装备包`);
+  }
+  function setBattleCount(key, value) {
+    if (!Number.isSafeInteger(value) || value < 0)
+      return notify("战斗触发次数请输入非负整数");
+    battleCounts.value[key] = value;
+  }
   return {
+    finished,
+    layers,
+    foresight,
+    investor,
+    activeCovenants,
+    investorMultiplier,
+    miracleChance,
+    freeRefreshes,
+    refreshPrice,
+    purchasePrice,
+    battleEffects,
+    setBattleCount,
+    setLayers,
+    equip,
+    unequip,
     round,
     level,
     money,
