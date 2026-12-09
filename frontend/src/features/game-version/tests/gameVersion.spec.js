@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { ref } from "vue";
 import { mount } from "@vue/test-utils";
 
@@ -184,16 +184,14 @@ describe("SavedTeamsPanel 版本过滤", () => {
       },
     });
 
-    const editToggle = wrapper
-      .findAll("button")
-      .find((btn) => btn.text() === "编辑模式");
-    await editToggle.trigger("click");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
 
     const deleteBtn = wrapper
       .findAll("button")
       .find((btn) => btn.text() === "删除");
     await deleteBtn.trigger("click");
 
+    confirm.mockRestore();
     // 过滤后只剩「新版队」，其原始索引应为 1
     expect(wrapper.emitted("deleteTeam")[0]).toEqual([null, 1]);
   });

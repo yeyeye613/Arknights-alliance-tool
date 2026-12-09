@@ -36,14 +36,13 @@ describe("干员池的点击与双击", () => {
     wrapper.unmount();
   });
 
-  it("触屏：连续两次点击才加入编队", async () => {
+  it("触屏：点加号立即入队", async () => {
     stubMediaQueries({ narrow: true });
     const wrapper = mount(PoolPanel);
     await nextTick();
 
     const card = firstCard(wrapper);
-    await card.trigger("click");
-    await card.trigger("click");
+    await card.find(".add-operator").trigger("click");
 
     expect(addedCount(wrapper)).toBe(1);
     wrapper.unmount();
@@ -67,18 +66,18 @@ describe("干员池的点击与双击", () => {
     const wrapper = mount(PoolPanel);
     await nextTick();
 
-    expect(wrapper.find(".pool-tap-hint").text()).toContain("双击");
+    expect(wrapper.find(".pool-tap-hint").text()).toContain("＋");
     await wrapper.find(".collapse-bar").trigger("click");
     expect(wrapper.find(".pool-tap-hint").exists()).toBe(false);
     wrapper.unmount();
   });
 
-  it("有鼠标：单击直接加入，且不显示点按提示", async () => {
+  it("有鼠标：点加号入队，且不显示点按提示", async () => {
     stubMediaQueries({ narrow: false, fine: true });
     const wrapper = mount(PoolPanel);
     await nextTick();
 
-    await firstCard(wrapper).trigger("click");
+    await firstCard(wrapper).find(".add-operator").trigger("click");
 
     expect(addedCount(wrapper)).toBe(1);
     expect(wrapper.find(".pool-tap-hint").exists()).toBe(false);
@@ -97,12 +96,12 @@ describe("干员池的点击与双击", () => {
     wrapper.unmount();
   });
 
-  it("有鼠标但单列：拖拽可用，单击仍直接加入", async () => {
+  it("有鼠标但单列：拖拽可用，点加号入队", async () => {
     stubMediaQueries({ narrow: true, fine: true });
     const wrapper = mount(PoolPanel);
     await nextTick();
 
-    await firstCard(wrapper).trigger("click");
+    await firstCard(wrapper).find(".add-operator").trigger("click");
 
     expect(addedCount(wrapper)).toBe(1);
     expect(wrapper.find(".pool-tap-hint").exists()).toBe(false);

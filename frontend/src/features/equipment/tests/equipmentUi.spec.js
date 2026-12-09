@@ -39,10 +39,10 @@ describe("装备角标", () => {
   const mountTeam = (team) =>
     mount(TeamPanel, { props: { team, teamLimit: 8 } });
 
-  it("should hide slot when nothing equipped", () => {
+  it("shows two empty slots", () => {
     const wrapper = mountTeam([{ name: "卡达", avatar: "" }]);
     expect(wrapper.findAll(".equip-badge")).toHaveLength(0);
-    expect(wrapper.find(".equip-badges").exists()).toBe(false);
+    expect(wrapper.findAll(".equip-slot")).toHaveLength(2);
   });
 
   it("should show one badge per equipped item", () => {
@@ -54,15 +54,16 @@ describe("装备角标", () => {
     expect(badges[0].attributes("title")).toContain("坚守盾牌");
   });
 
-  it("should remove equipment when clicking a badge", async () => {
+  it("opens the selected slot and removes only on explicit removal", async () => {
     const wrapper = mountTeam([
       { name: "卡达", avatar: "", equipments: ["坚守盾牌", "变形同构体"] },
     ]);
     await wrapper.findAll(".equip-badge")[0].trigger("click");
 
+    expect(wrapper.emitted("update:team")).toBeUndefined();
+    await wrapper.find(".slot-clear").trigger("click");
     const emitted = wrapper.emitted("update:team").at(-1)[0];
     expect(emitted[0].equipments).toEqual(["变形同构体"]);
-    expect(wrapper.emitted("notify").at(-1)[0]).toContain("坚守盾牌");
   });
 
   it("should equip when dropping equipment onto an operator", async () => {
@@ -316,7 +317,7 @@ describe("页面整合", () => {
     await nextTick();
 
     // 点击干员池第一个干员
-    await wrapper.find(".pool-grid .op-unit").trigger("click");
+    await wrapper.find(".pool-grid .add-operator").trigger("click");
     await nextTick();
 
     // 切到装备池页面

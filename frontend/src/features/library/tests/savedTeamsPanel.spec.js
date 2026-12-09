@@ -30,17 +30,15 @@ const mountPanel = () =>
     },
   });
 
-/** 「移动 / 删除 / 编辑」只在编辑模式下出现 */
-const enterEditMode = async (wrapper) => {
-  const button = wrapper
-    .findAll("button")
-    .find((item) => item.text().includes("编辑模式"));
-  await button.trigger("click");
-};
+async function chooseNewCollection(wrapper) {
+  await wrapper.find('input[type="checkbox"]').setValue(true);
+  await wrapper.find('input[placeholder="新合集名称"]').setValue("新合集");
+  await wrapper.findAll("button").find(btn => btn.text() === "确认移动").trigger("click");
+}
 
 describe("SavedTeamsPanel 的移动事件", () => {
   beforeEach(() => {
-    vi.stubGlobal("prompt", vi.fn(() => "新合集"));
+    vi.stubGlobal("confirm", vi.fn(() => true));
   });
 
   afterEach(() => {
@@ -49,11 +47,11 @@ describe("SavedTeamsPanel 的移动事件", () => {
 
   it("合集内条目请求移动时，未分类索引为 null", async () => {
     const wrapper = mountPanel();
-    await enterEditMode(wrapper);
 
     const collectionGroup = wrapper.findAll(".team-collection")[0];
     await collectionGroup.find(".move-btn").trigger("click");
 
+    await chooseNewCollection(wrapper);
     expect(wrapper.emitted("moveToCollection")[0]).toEqual([
       {
         teamItem: TEAM_IN_COLLECTION,
@@ -66,11 +64,11 @@ describe("SavedTeamsPanel 的移动事件", () => {
 
   it("未归类条目请求移动时，带上它在列表里的真实索引", async () => {
     const wrapper = mountPanel();
-    await enterEditMode(wrapper);
 
     const ungroupedGroup = wrapper.findAll(".team-collection")[1];
     await ungroupedGroup.findAll(".move-btn")[1].trigger("click");
 
+    await chooseNewCollection(wrapper);
     expect(wrapper.emitted("moveToCollection")[0]).toEqual([
       {
         teamItem: TEAM_UNGROUPED,
@@ -82,13 +80,13 @@ describe("SavedTeamsPanel 的移动事件", () => {
   });
 
   it("取消输入时不派发移动事件", async () => {
-    vi.stubGlobal("prompt", vi.fn(() => ""));
+
     const wrapper = mountPanel();
-    await enterEditMode(wrapper);
 
     const collectionGroup = wrapper.findAll(".team-collection")[0];
     await collectionGroup.find(".move-btn").trigger("click");
 
+    await wrapper.findAll("button").find(btn => btn.text() === "取消").trigger("click");
     expect(wrapper.emitted("moveToCollection")).toBeUndefined();
   });
 
@@ -102,7 +100,6 @@ describe("SavedTeamsPanel 的移动事件", () => {
 
   it("删除合集内编队时按合集名定位", async () => {
     const wrapper = mountPanel();
-    await enterEditMode(wrapper);
 
     const collectionGroup = wrapper.findAll(".team-collection")[0];
     await collectionGroup.find(".delete-btn").trigger("click");

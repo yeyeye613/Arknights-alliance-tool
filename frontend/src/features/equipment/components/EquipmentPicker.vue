@@ -16,14 +16,8 @@
         >
           <span class="slot-label">槽位 {{ index + 1 }}</span>
           <span class="slot-value">{{ name || "空" }}</span>
-          <span
-            v-if="name"
-            class="slot-clear"
-            title="卸下"
-            @click.stop="clearSlot(index)"
-            >×</span
-          >
         </button>
+        <button v-if="slots[activeSlot]" class="slot-clear" @click="clearSlot(activeSlot)">卸下当前装备</button>
       </div>
 
       <p
@@ -224,8 +218,6 @@
     const existing = next.indexOf(name);
 
     if (existing >= 0) {
-      next[existing] = "";
-      apply(next);
       activeSlot.value = existing;
       return;
     }
@@ -309,14 +301,7 @@
     text-overflow: ellipsis;
   }
 
-  .slot-clear {
-    position: absolute;
-    top: 4px;
-    right: 6px;
-    font-size: 15px;
-    line-height: 1;
-    color: #999;
-  }
+  .slot-clear { align-self: center; padding: 6px; cursor: pointer; }
 
   .slot-clear:hover {
     color: #ff6b6b;

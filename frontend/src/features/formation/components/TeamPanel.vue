@@ -3,12 +3,23 @@
     <TeamHeader
       :count="team.length"
       :limit="teamLimit"
+      :team-name="teamName"
+      :dirty="dirty"
+      :can-undo="canUndo"
+      @undo="emit('undo')"
+      @save-as="emit('save-as')"
       @update:limit="emit('update:teamLimit', $event)"
-      @limit-change="handleLimitChange"
       @save="emit('save-team')"
       @clear="clearTeam"
     />
 
+    <p v-if="team.length > teamLimit">
+      超出 {{ team.length - teamLimit }} 人，请手动调整。
+    </p>
+    <p v-if="selectedEquipment">
+      正在分配「{{ selectedEquipment }}」
+      <button @click="emit('cancel-equipment')">取消</button>
+    </p>
     <CovenantsPanel
       :presentCovList="presentCovList"
       :presentCovCounts="presentCovCounts"
@@ -16,10 +27,7 @@
       :morph-cov-counts="morphCovCounts"
     ></CovenantsPanel>
 
-    <p
-      v-if="missingCount > 0"
-      class="version-hint"
-    >
+    <p v-if="missingCount > 0" class="version-hint">
       当前版本「{{ currentVersion.shortLabel }}」干员池中没有 {{ missingCount }}
       名已选干员（红色虚线标记），这些干员不参与盟约层数统计
     </p>
@@ -38,11 +46,12 @@
         :key="index"
         :op="op"
         :missing="isOpMissing(op)"
+        :show-slots="hasEquipments"
+        @slot="openEquipmentPicker(index, $event)"
         :drop-ready="dropHint"
         :drag-over="dragOverIndex === index"
         @pick="handleOpClick(index)"
         @remove="removeFromTeam(index)"
-        @remove-equipment="removeEquipment(index, $event)"
         @hover="hoverTraits($event, op)"
         @move="moveTraitTooltip"
         @leave="hideTraitTooltip"
@@ -68,6 +77,7 @@
     <ActiveEffectsList
       :key="currentVersion.id"
       :active-cov-list="activeCovList"
+      :counts="presentCovCounts"
       :version-id="currentVersion.id"
     />
   </section>
@@ -81,11 +91,9 @@
     EQUIPMENT_SLOT_COUNT,
     EquipmentPicker,
     equipToOperator,
-    getOperatorEquipmentNames,
     hasEquipmentDrag,
     hasEquipmentPool,
     readEquipmentDrag,
-    removeOperatorEquipment,
   } from "@/features/equipment";
   import TeamHeader from "@/features/formation/components/TeamHeader.vue";
   import OperatorSlot from "@/features/formation/components/OperatorSlot.vue";
@@ -97,9 +105,7 @@
   } from "@/data/versions.js";
   import {
     countMissingOperators,
-    exceedsTeamLimit,
     isOperatorMissing,
-    truncateToLimit,
   } from "@/features/formation/domain/teamRules";
   import {
     hideTraitTooltip,
@@ -108,6 +114,9 @@
   } from "@/features/roster";
 
   const props = defineProps({
+    teamName: String,
+    dirty: Boolean,
+    canUndo: Boolean,
     team: Array,
     teamLimit: Number,
     /** 临时装备池里有装备时，头像显示可放置提示 */
@@ -152,11 +161,12 @@
   };
 
   /** 当前版本是否有装备数据 */
-  const hasEquipments = computed(() =>
-    hasEquipmentPool(currentVersion.value),
-  );
+  const hasEquipments = computed(() => hasEquipmentPool(currentVersion.value));
 
   const emit = defineEmits([
+    "undo",
+    "save-as",
+    "cancel-equipment",
     "update:team",
     "update:teamLimit",
     "save-team",
@@ -191,7 +201,9 @@
     if (index === null) return;
     emit(
       "update:team",
-      props.team.map((op, i) => (i === index ? { ...op, equipments: names } : op)),
+      props.team.map((op, i) =>
+        i === index ? { ...op, equipments: names } : op,
+      ),
     );
   };
 
@@ -227,7 +239,7 @@
       const message =
         result.reason === "duplicated"
           ? `${op.name} 已经装备了「${name}」`
-          : `${op.name} 的装备槽已满（${EQUIPMENT_SLOT_COUNT} 件），点击头像左下角标可卸下`;
+          : `${op.name} 的装备槽已满（${EQUIPMENT_SLOT_COUNT} 件），点击装备槽可更换或卸下`;
       emit("notify", message);
       return;
     }
@@ -262,34 +274,16 @@
     openEquipmentPicker(index, 0);
   };
 
-  /** 点击角标卸下对应装备 */
-  const removeEquipment = (index, slot) => {
-    const op = props.team?.[index];
-    if (!op) return;
-    const name = getOperatorEquipmentNames(op)[slot];
-    if (!name) return;
-
-    emit(
-      "update:team",
-      props.team.map((item, i) =>
-        i === index
-          ? { ...item, equipments: removeOperatorEquipment(item, slot) }
-          : item,
-      ),
-    );
-    emit("notify", `已卸下「${name}」`);
-  };
-
   const teamModel = computed({
     get: () => props.team,
-    set: (value) => emit("update:team", value),
+    set: (value) => {
+      if (value.length > props.team.length && value.length > props.teamLimit) {
+        emit("notify", "编队已满");
+        return;
+      }
+      emit("update:team", value);
+    },
   });
-
-  const handleLimitChange = () => {
-    if (exceedsTeamLimit(props.team, props.teamLimit)) {
-      emit("update:team", truncateToLimit(props.team, props.teamLimit));
-    }
-  };
 
   const clearTeam = () => {
     emit("clear-team");

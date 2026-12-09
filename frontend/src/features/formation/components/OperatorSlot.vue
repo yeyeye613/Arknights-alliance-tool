@@ -17,29 +17,30 @@
     <button
       type="button"
       class="remove-btn"
+      :aria-label="'移除' + op.name"
       @click.stop="emit('remove')"
     >
       ×
     </button>
 
-    <!-- 装备角标：只显示已装备的槽位，点击卸下 -->
-    <div
-      v-if="equippedNames.length"
-      class="equip-badges"
-    >
-      <span
-        v-for="(equip, slot) in equippedNames"
+    <div v-if="showSlots" class="equip-badges">
+      <button
+        v-for="slot in 2"
         :key="slot"
-        class="equip-badge"
-        :title="`${equip}（点击卸下）`"
-        @click.stop="emit('remove-equipment', slot)"
+        class="equip-slot"
+        :class="{ 'equip-badge': equippedNames[slot - 1] }"
+        :title="equippedNames[slot - 1] || '空装备槽'"
+        :aria-label="op.name + ' 装备槽 ' + slot"
+        @click.stop="emit('slot', slot - 1)"
       >
         <img
-          :src="getEquipmentIconUrl(equip)"
-          :alt="equip"
+          v-if="equippedNames[slot - 1]"
+          :src="getEquipmentIconUrl(equippedNames[slot - 1])"
+          :alt="equippedNames[slot - 1]"
           @error="handleImgError"
         />
-      </span>
+        <span v-else>＋</span>
+      </button>
     </div>
   </OperatorCard>
 </template>
@@ -61,6 +62,7 @@
     op: { type: Object, required: true },
     /** 不在当前版本干员池中 */
     missing: Boolean,
+    showSlots: Boolean,
     /** 临时装备池有货，头像显示可放置提示 */
     dropReady: Boolean,
     /** 装备正拖到本槽位上 */
@@ -70,7 +72,7 @@
   const emit = defineEmits([
     "pick",
     "remove",
-    "remove-equipment",
+    "slot",
     "hover",
     "move",
     "leave",
@@ -92,8 +94,8 @@
     border: none;
     color: #fff;
     border-radius: 50%;
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
     cursor: pointer;
     font-weight: bold;
   }
@@ -107,10 +109,10 @@
     pointer-events: none;
   }
 
-  .equip-badge {
+  .equip-slot {
     position: relative;
-    width: 20px;
-    height: 20px;
+    width: 26px;
+    height: 26px;
     padding: 1px;
     box-sizing: border-box;
     background: rgba(10, 10, 10, 0.85);
@@ -123,7 +125,7 @@
       transform 0.15s;
   }
 
-  .equip-badge img {
+  .equip-slot img {
     width: 100%;
     height: 100%;
     object-fit: contain;
@@ -132,30 +134,13 @@
     background: #111;
   }
 
-  .equip-badge:hover {
-    border-color: #ff4d4f;
-    transform: translateY(-1px);
+  .equip-slot {
+    color: white;
   }
-
-  .equip-badge:hover::after {
-    content: "×";
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(20, 0, 0, 0.6);
-    color: #ff8a8a;
-    font-size: 13px;
-    font-weight: bold;
-    line-height: 1;
-    border-radius: 3px;
-  }
-
   @media (max-width: 768px) {
-    .equip-badge {
-      width: 22px;
-      height: 22px;
+    .equip-slot {
+      width: 28px;
+      height: 28px;
     }
 
     .equip-badges {
@@ -165,8 +150,8 @@
     }
 
     .remove-btn {
-      width: 22px;
-      height: 22px;
+      width: 28px;
+      height: 28px;
       top: -8px;
       right: -8px;
       font-size: 14px;

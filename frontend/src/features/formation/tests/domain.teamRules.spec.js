@@ -12,10 +12,8 @@ import {
 import {
   canAddToTeam,
   countMissingOperators,
-  exceedsTeamLimit,
   isOperatorMissing,
   resolveTeamVersionId,
-  truncateToLimit,
 } from "@/features/formation/domain/teamRules";
 
 const guicheng = getGameVersion("guicheng");
@@ -32,18 +30,7 @@ describe("编队上限", () => {
     expect(canAddToTeam(9, 8)).toBe(false);
   });
 
-  it("超出上限才需要截断", () => {
-    const team = [1, 2, 3];
-    expect(exceedsTeamLimit(team, 3)).toBe(false);
-    expect(exceedsTeamLimit(team, 2)).toBe(true);
-    expect(exceedsTeamLimit(null, 2)).toBe(false);
-  });
 
-  it("截断保留前 N 个且不改原数组", () => {
-    const team = [1, 2, 3, 4];
-    expect(truncateToLimit(team, 2)).toEqual([1, 2]);
-    expect(team).toEqual([1, 2, 3, 4]);
-  });
 });
 
 describe("跨版本干员", () => {

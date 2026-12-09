@@ -44,17 +44,17 @@ describe("useTeamManagement", () => {
     expect(source.name).toBe("能天使");
   });
 
-  it("上限下调后截断超出的干员", () => {
+  it("上限下调后保留干员并阻止新增", () => {
     const teamLimit = ref(3);
-    const { team, addToTeam, handleLimitChange } = useTeamManagement(teamLimit);
+    const { team, addToTeam } = useTeamManagement(teamLimit);
 
     addToTeam(op("A"));
     addToTeam(op("B"));
     addToTeam(op("C"));
 
     teamLimit.value = 1;
-    handleLimitChange();
+    expect(addToTeam(op("D"))).toBe(false);
 
-    expect(team.value.map((item) => item.name)).toEqual(["A"]);
+    expect(team.value.map((item) => item.name)).toEqual(["A", "B", "C"]);
   });
 });

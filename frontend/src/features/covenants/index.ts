@@ -12,3 +12,5 @@ export {
   moveCovenantTooltip,
   showCovenantTooltip,
 } from "./composables/useCovenantTooltip.js";
+
+export { effectOperatorThreshold } from "./domain/covenantStats";

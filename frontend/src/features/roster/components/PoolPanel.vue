@@ -20,6 +20,9 @@
       @hover-leave="hideCovenantTooltip"
     />
 
+    <p v-if="team.length >= teamLimit">
+      编队已满（{{ team.length }}/{{ teamLimit }}）
+    </p>
     <!-- 小屏折叠开关：仅在单列显示，用于把干员列表收起以腾出编队空间 -->
     <CollapseBar
       v-if="isMobile"
@@ -29,20 +32,13 @@
       @toggle="togglePoolCollapse"
     />
 
-    <!-- 触屏没有拖拽，交互改成「点一次看详情、点两次入队」，先说明再让人试 -->
-    <p
-      v-if="!canDrag && !isPoolCollapsed"
-      class="pool-tap-hint"
-    >
-      轻点查看详情，双击加入编队
+    <p v-if="!canDrag && !isPoolCollapsed" class="pool-tap-hint">
+      点头像查看详情，点 ＋ 入队
     </p>
 
-    <div
-      v-show="!isPoolCollapsed"
-      class="drag-area scrollable"
-    >
+    <div v-show="!isPoolCollapsed" class="drag-area scrollable">
       <VueDraggable
-        v-model="filteredPool"
+        :model-value="filteredPool"
         :group="{ name: 'ops', pull: 'clone', put: false }"
         :sort="false"
         class="pool-grid"
@@ -58,13 +54,22 @@
           @mouseenter="hoverTraits($event, op)"
           @mousemove="moveTraitTooltip"
           @mouseleave="hideTraitTooltip"
-        />
+        >
+          <button
+            class="add-operator"
+            :disabled="team.length >= teamLimit"
+            :aria-label="'加入' + op.name"
+            @click.stop="addToTeam(op)"
+          >
+            ＋
+          </button>
+          <span v-if="copies[operatorKey(op)]" class="team-copies"
+            >已入队 ×{{ copies[operatorKey(op)] }}</span
+          >
+        </OperatorCard>
       </VueDraggable>
 
-      <div
-        v-if="filteredPool.length === 0"
-        class="pool-empty"
-      >
+      <div v-if="filteredPool.length === 0" class="pool-empty">
         <p class="empty-title">没有符合条件的干员</p>
         <p class="empty-hint">减少或清除筛选条件试试</p>
       </div>
@@ -93,7 +98,10 @@
   import { useGameVersion } from "@/features/game-version";
   import { usePoolFilters } from "@/features/roster/composables/usePoolFilters.js";
   import { useSelfOperators } from "@/features/roster/composables/useSelfOperators.js";
-  import { filterOperators, resolveTier } from "@/features/roster/domain/filterOperators";
+  import {
+    filterOperators,
+    resolveTier,
+  } from "@/features/roster/domain/filterOperators";
   import {
     hideTraitTooltip,
     moveTraitTooltip,
@@ -135,6 +143,18 @@
     additionalCovenants,
   });
 
+  const props = defineProps({
+    team: { type: Array, default: () => [] },
+    teamLimit: { type: Number, default: 8 },
+  });
+  const copies = computed(() => {
+    const counts = {};
+    for (const op of props.team) {
+      const key = operatorKey(op);
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    return counts;
+  });
   const showAddOpModal = ref(false);
   const { selfOperators } = useSelfOperators();
 
@@ -148,9 +168,7 @@
 
   const poolCollapsed = ref(false);
   /** 折叠只在单列有意义，双列始终展开 */
-  const isPoolCollapsed = computed(
-    () => isMobile.value && poolCollapsed.value,
-  );
+  const isPoolCollapsed = computed(() => isMobile.value && poolCollapsed.value);
 
   const togglePoolCollapse = () => {
     poolCollapsed.value = !poolCollapsed.value;
@@ -206,36 +224,7 @@
     emit("addToTeam", op);
   };
 
-  /** 双击判定窗口：两次点击间隔小于它算双击 */
-  const DOUBLE_TAP_MS = 320;
-  /** 上一次点击的干员 key，用于识别双击 */
-  let lastTap = { key: "", at: 0 };
-
-  /**
-   * 点按干员：有鼠标时一次点击就入队；
-   * 触屏上第一次看详情，快速连点两次才入队。
-   *
-   * 双击的第二次点击立即入队，所以单击不必等判定窗口，
-   * 不会出现「点完愣一下才出详情」。
-   */
   const handlePoolPick = (op, event) => {
-    if (canDrag.value) {
-      addToTeam(op);
-      return;
-    }
-
-    const key = operatorKey(op);
-    const now = Date.now();
-    const isDoubleTap = lastTap.key === key && now - lastTap.at < DOUBLE_TAP_MS;
-
-    if (isDoubleTap) {
-      lastTap = { key: "", at: 0 };
-      hideTraitTooltip();
-      addToTeam(op);
-      return;
-    }
-
-    lastTap = { key, at: now };
     showTraitTooltip(
       event,
       op.name,
@@ -269,6 +258,26 @@
 </script>
 
 <style scoped>
+  .add-operator,
+  .team-copies {
+    position: absolute;
+    right: 0;
+    background: #252525;
+    color: #ffcf00;
+  }
+  .add-operator {
+    bottom: 0;
+    min-width: 28px;
+    min-height: 28px;
+    cursor: pointer;
+  }
+  .team-copies {
+    bottom: 0;
+    left: 0;
+    right: auto;
+    font-size: 11px;
+    pointer-events: none;
+  }
   /* 拖拽区与网格 */
   .operator-pool {
     flex: 1 1 auto;

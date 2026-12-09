@@ -155,6 +155,11 @@ export function getActivatedCovList(
   return active;
 }
 
+export function effectOperatorThreshold(condition?: string): number {
+  const match = /^在场(\d+)名不同/.exec(condition ?? "");
+  return match ? Number(match[1]) : 0;
+}
+
 /**
  * 提取盟约中「在场 N 名不同干员」类进阶效果的阈值
  *
@@ -173,10 +178,8 @@ export function getAdvancedThresholds(
   const thresholds: number[] = [];
 
   for (const effect of effects) {
-    const matched = /^在场(\d+)名不同/.exec(effect.condition ?? "");
-    if (matched) {
-      thresholds.push(Number(matched[1]));
-    }
+    const count = effectOperatorThreshold(effect.condition);
+    if (count) thresholds.push(count);
   }
 
   return [...new Set(thresholds)].sort((a, b) => a - b);

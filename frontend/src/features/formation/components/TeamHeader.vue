@@ -1,6 +1,7 @@
 <template>
   <div class="panel-header">
-    <h3>当前编队 ({{ count }}/{{ limit }})</h3>
+    <h3>{{ teamName || "新编队" }} ({{ count }}/{{ limit }})</h3>
+    <small v-if="dirty">未保存修改</small>
     <div class="header-actions">
       <div class="limit-setter">
         <label>上限:</label>
@@ -10,20 +11,26 @@
           min="1"
           max="20"
           class="limit-input"
-          @input="handleInput"
-          @change="emit('limit-change')"
+          @change="handleInput"
+          @keyup.enter="$event.target.blur()"
         />
       </div>
       <button
         type="button"
         class="new-team-btn"
+        :disabled="!count || (teamName && !dirty)"
         @click="emit('save')"
       >
-        保存编队
+        {{ teamName ? "保存修改" : "保存编队" }}
       </button>
+      <button :disabled="!count" v-if="teamName" @click="emit('save-as')">
+        另存为
+      </button>
+      <button v-if="canUndo" @click="emit('undo')">撤销</button>
       <button
         type="button"
         class="clear-btn"
+        :disabled="!count"
         @click="emit('clear')"
       >
         清空
@@ -33,29 +40,34 @@
 </template>
 
 <script setup>
-  /**
-   * 编队标题栏：人数、上限输入、保存、清空。
-   *
-   * 上限的「截断已有编队」不在这里做（那需要读写 team），
-   * 只把输入限制在 1–20 并抛出 `limit-change`。
-   */
   defineProps({
     /** 当前编队人数 */
+    teamName: String,
+    dirty: Boolean,
+    canUndo: Boolean,
     count: { type: Number, default: 0 },
     /** 当前上限 */
     limit: { type: Number, default: 8 },
   });
-  const emit = defineEmits(["update:limit", "limit-change", "save", "clear"]);
+  const emit = defineEmits([
+    "update:limit",
+    "save-as",
+    "undo",
+    "save",
+    "clear",
+  ]);
 
   const handleInput = (event) => {
     const next = Number(event.target.value);
-    const safe = Number.isFinite(next) ? next : 1;
-    emit("update:limit", Math.max(1, Math.min(20, safe)));
+    const safe = Math.max(1, Math.min(20, Math.trunc(next) || 1));
+    event.target.value = safe;
+    emit("update:limit", safe);
   };
 </script>
 
 <style scoped>
   .panel-header {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -65,10 +77,11 @@
   .panel-header h3 {
     margin: 0;
     font-size: 16px;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
 
   .header-actions {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 8px;

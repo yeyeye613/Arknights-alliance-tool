@@ -8,6 +8,7 @@ export interface SavedTeam {
   name: string;
   team: OperatorInstance[];
   createTime?: string;
+  updateTime?: string;
   version?: string;
 }
 

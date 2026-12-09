@@ -1,7 +1,7 @@
 <template>
   <BaseModal
     :show="show"
-    :title="isEdit ? '编辑编队' : '保存编队'"
+    :title="isEdit ? '重命名编队' : '保存编队'"
     @close="closeModal"
   >
     <div class="form-group">
@@ -47,12 +47,12 @@
       </div>
     </div>
 
-    <div class="team-preview">
+    <div v-if="!isEdit" class="team-preview">
       <h4>编队预览</h4>
       <div class="team-avatars">
         <img
-          v-for="op in currentTeam"
-          :key="operatorKey(op)"
+          v-for="(op, index) in currentTeam"
+          :key="index"
           :src="getAvatarUrl(op.name)"
           class="preview-avatar"
         />
@@ -74,7 +74,7 @@
         class="btn save-btn"
         :disabled="!teamName.trim()"
       >
-        {{ isEdit ? "更新" : "保存" }}
+        {{ isEdit ? "重命名" : "保存" }}
       </button>
     </template>
   </BaseModal>
@@ -83,7 +83,6 @@
 <script setup>
   import { ref, nextTick, watch } from "vue";
   import BaseModal from "@/shared/components/BaseModal.vue";
-  import { operatorKey } from "@/entities/operator";
   import { getAvatarUrl } from "@/shared/lib/assets.js";
 
   const props = defineProps({
@@ -127,7 +126,7 @@
 
     const teamData = {
       name: teamName.value.trim(),
-      team: [...props.currentTeam],
+      ...(props.isEdit ? {} : {team: [...props.currentTeam]}),
       collectionName: selectedCollection.value || null,
     };
 

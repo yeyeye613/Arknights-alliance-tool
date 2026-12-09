@@ -145,6 +145,11 @@ export function useTeamStorage() {
       saveTeams(savedTeams.value);
     }
 
+    if (!targetCollectionName) {
+      savedTeams.value.push(teamItem);
+      saveAllData();
+      return;
+    }
     let collection = findCollection(targetCollectionName);
     if (!collection) {
       collection = {
@@ -182,35 +187,26 @@ export function useTeamStorage() {
     });
 
     showTempMessage("编队保存成功");
+    return (
+      teamData.collectionName
+        ? findCollection(teamData.collectionName).teams
+        : savedTeams.value
+    ).at(-1);
   };
 
-  /**
-   * 更新已有编队
-   * @param {Object} teamData - 弹窗提交的数据 { name, team, collectionIndex, originalIndex, originalCollectionIndex }
-   * @param {(message: string) => void} showTempMessage - 提示回调
-   * @param {string} [versionId] - 所属游戏版本
-   */
-  const updateTeam = (teamData, showTempMessage, versionId) => {
-    const updatedTeam = {
-      name: teamData.name,
-      team: [...teamData.team],
-      createTime: new Date().toLocaleString(),
-      ...(versionId ? { version: versionId } : {}),
-    };
-
-    addOrUpdateTeam({
-      newTeam: updatedTeam,
-      collectionName: teamData.collectionName || null,
-      editingLocation:
-        teamData.originalIndex !== undefined
-          ? {
-              collectionName: teamData.originalCollectionName || null,
-              teamIndex: teamData.originalIndex,
-            }
-          : null,
+  const updateTeam = (item, team, versionId) => {
+    Object.assign(item, {
+      team: [...team],
+      version: versionId,
+      updateTime: new Date().toLocaleString(),
     });
+    saveAllData();
+  };
 
-    showTempMessage("编队更新成功");
+  const renameTeam = (item, name) => {
+    item.name = name;
+    item.updateTime = new Date().toLocaleString();
+    saveAllData();
   };
 
   const deleteTeamOp = (collectionName, teamIndex, showTempMessage) => {
@@ -225,7 +221,11 @@ export function useTeamStorage() {
    */
   const moveToCollectionOp = (payload, showTempMessage) => {
     moveToCollection(payload);
-    showTempMessage(`已移动到合集「${payload.targetCollectionName}」`);
+    showTempMessage(
+      payload.targetCollectionName
+        ? `已移动到合集「${payload.targetCollectionName}」`
+        : "已移至未归类",
+    );
   };
 
   return {
@@ -240,6 +240,7 @@ export function useTeamStorage() {
     // 新增操作方法
     saveTeam,
     updateTeam,
+    renameTeam,
     deleteTeamOp,
     moveToCollectionOp,
   };

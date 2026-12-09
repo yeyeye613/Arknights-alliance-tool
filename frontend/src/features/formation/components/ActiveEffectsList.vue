@@ -1,54 +1,53 @@
 <template>
-  <div
-    v-if="activeCovList.length > 0"
-    class="active-effects-wrap"
-  >
-    <div
+  <div v-if="activeCovList.length > 0" class="active-effects-wrap">
+    <button
+      type="button"
+      :aria-expanded="isExpanded"
       class="collapse-header"
       @click="isExpanded = !isExpanded"
     >
       <span>已激活效果详情 ({{ activeCovList.length }})</span>
-      <span
-        class="arrow"
-        :class="{ rotated: isExpanded }"
-        >▼</span
-      >
-    </div>
-    <div
-      v-show="isExpanded"
-      class="collapse-content"
-    >
-      <label
-        v-if="versionId === 'guicheng-12-02'"
-        class="strategy-control"
-      >
+      <span class="arrow" :class="{ rotated: isExpanded }">▼</span>
+    </button>
+    <div v-show="isExpanded" class="collapse-content">
+      <label v-if="versionId === 'guicheng-12-02'" class="strategy-control">
         策略
-        <select
-          v-model="strategyId"
-          aria-label="盟约效果策略"
-        >
+        <select v-model="strategyId" aria-label="盟约效果策略">
           <option value="">默认</option>
           <option
             v-for="strategy in STRATEGY_EFFECTS"
             :key="strategy.id"
             :value="strategy.id"
           >
-            {{ strategy.label }}
+            {{ strategy.covenant }} · {{ strategy.label }}
           </option>
         </select>
       </label>
+      <p
+        v-if="
+          selectedStrategy &&
+          !activeCovList.some((cov) => cov.name === selectedStrategy.covenant)
+        "
+      >
+        当前编队尚未激活【{{ selectedStrategy.covenant }}】
+      </p>
       <ul>
-        <li
-          v-for="cov in displayedCovenants"
-          :key="cov.name"
-        >
+        <li v-for="cov in displayedCovenants" :key="cov.name">
           <span class="gold">【{{ cov.name }}】</span>
           <p
             v-for="(effect, i) in cov.effects"
             :key="i"
             class="activatedListDetails"
           >
-            · {{ effect.condition }} {{ effect.description }}
+            <strong>{{ effectStatus(cov, effect) }}</strong>
+            <em
+              v-if="
+                selectedStrategy?.covenant === cov.name &&
+                !cov.defaultEffects.includes(effect)
+              "
+              >策略效果</em
+            >
+            {{ effect.condition }} {{ effect.description }}
           </p>
         </li>
       </ul>
@@ -58,20 +57,35 @@
 
 <script setup>
   import { computed, ref } from "vue";
-  import { STRATEGY_EFFECTS, resolveCovenantEffects } from "@/features/covenants";
+  import {
+    STRATEGY_EFFECTS,
+    resolveCovenantEffects,
+    effectOperatorThreshold,
+  } from "@/features/covenants";
 
   /** 已激活盟约的效果明细与策略展示切换 */
   const props = defineProps({
     /** useCovenantStats 的 activeCovList：{ name, effects[] }[] */
     activeCovList: { type: Array, default: () => [] },
+    counts: { type: Object, default: () => ({}) },
     versionId: { type: String, required: true },
   });
 
   const isExpanded = ref(false);
   const strategyId = ref("");
+  const selectedStrategy = computed(() =>
+    STRATEGY_EFFECTS.find((item) => item.id === strategyId.value),
+  );
+  function effectStatus(cov, effect) {
+    const threshold = effectOperatorThreshold(effect.condition);
+    if (!threshold && effect.condition) return "按条件触发";
+    const missing = threshold - props.counts[cov.name];
+    return missing > 0 ? "还差 " + missing + " 人" : "已生效";
+  }
   const displayedCovenants = computed(() =>
     props.activeCovList.map((cov) => ({
       ...cov,
+      defaultEffects: cov.effects,
       effects: resolveCovenantEffects(cov, strategyId.value),
     })),
   );
@@ -86,6 +100,9 @@
   }
 
   .collapse-header {
+    width: 100%;
+    border: 0;
+    color: inherit;
     padding: 12px 15px;
     cursor: pointer;
     display: flex;

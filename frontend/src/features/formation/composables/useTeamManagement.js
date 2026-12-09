@@ -5,7 +5,7 @@
  * 这里只维护响应式数组与交互副作用。
  */
 import { ref } from "vue";
-import { canAddToTeam, exceedsTeamLimit, truncateToLimit } from "@/features/formation/domain/teamRules";
+import { canAddToTeam } from "@/features/formation/domain/teamRules";
 
 export function useTeamManagement(teamLimit) {
   /** @type {import("vue").Ref<Array>} 当前编辑中的编队 */
@@ -19,18 +19,12 @@ export function useTeamManagement(teamLimit) {
     if (!canAddToTeam(team.value.length, teamLimit.value)) {
       return false;
     }
-    team.value.push({ ...op });
+    team.value = [...team.value, { ...op }];
     return true;
   };
 
   const removeFromTeam = (index) => {
-    team.value.splice(index, 1);
-  };
-
-  const handleLimitChange = () => {
-    if (exceedsTeamLimit(team.value, teamLimit.value)) {
-      team.value = truncateToLimit(team.value, teamLimit.value);
-    }
+    team.value = team.value.filter((_, i) => i !== index);
   };
 
   const clearTeam = () => {
@@ -45,7 +39,6 @@ export function useTeamManagement(teamLimit) {
     team,
     addToTeam,
     removeFromTeam,
-    handleLimitChange,
     clearTeam,
     loadTeam,
   };

@@ -100,7 +100,6 @@
     width: 75px;
     text-align: center;
     cursor: pointer;
-    /* 触屏靠双击入队：禁掉双击缩放，否则第二下会被浏览器当放大手势吃掉 */
     touch-action: manipulation;
   }
 

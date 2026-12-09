@@ -19,30 +19,6 @@ export function canAddToTeam(currentLength: number, limit: number): boolean {
 }
 
 /**
- * 是否超出编队上限
- * @param team 编队
- * @param limit 编队上限
- */
-export function exceedsTeamLimit(
-  team: readonly unknown[] | null | undefined,
-  limit: number,
-): boolean {
-  return (team?.length ?? 0) > limit;
-}
-
-/**
- * 截断到编队上限（不改原数组）
- * @param team 编队
- * @param limit 编队上限
- */
-export function truncateToLimit<T>(
-  team: readonly T[] | null | undefined,
-  limit: number,
-): T[] {
-  return (team ?? []).slice(0, limit);
-}
-
-/**
  * 干员是否不属于当前版本干员池（切换版本后可能残留其他版本的干员）
  *
  * 自选干员不算跨版本：它们来自 selfOp 配置，不随版本变化。

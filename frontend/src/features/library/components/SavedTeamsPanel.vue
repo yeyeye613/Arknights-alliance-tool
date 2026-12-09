@@ -3,14 +3,12 @@
     <div class="saved-teams-header">
       <h3>已保存编队</h3>
       <div class="header-actions">
-        <button
-          type="button"
-          @click="editMode = !editMode"
-          class="action-btn delete-btn"
-          title="编辑模式"
-        >
-          {{ editMode ? "完成编辑" : "编辑模式" }}
-        </button>
+        <input
+          v-model.trim="query"
+          type="search"
+          placeholder="搜索编队名称"
+          aria-label="搜索编队名称"
+        />
         <button
           type="button"
           @click.stop="showImportModal"
@@ -37,7 +35,6 @@
           >
           <div class="collection-actions">
             <button
-              v-if="!editMode"
               type="button"
               @click.stop="shareCollection(view.collection)"
               class="action-btn share-small-btn"
@@ -54,32 +51,28 @@
         </div>
 
         <div
-          v-show="view.collection.expanded"
+          v-show="query || view.collection.expanded"
           class="collection-teams"
         >
           <TeamCard
             v-for="entry in view.teams"
             :key="entry.teamIndex"
             :team="entry.team"
-            :edit-mode="editMode"
+            :version-label="getGameVersion(currentVersionId).shortLabel"
             @load="loadTeam(entry.team)"
             @share="shareTeam(entry.team)"
             @edit="editTeam(entry.team, view.collection.name, entry.teamIndex)"
             @move="moveToCollection(entry.team, view.collection.name, null)"
-            @remove="deleteTeam(view.collection.name, entry.teamIndex)"
+            @remove="
+              deleteTeam(entry.team, view.collection.name, entry.teamIndex)
+            "
           />
         </div>
       </div>
 
       <!-- 未归类的独立编队 -->
-      <div
-        v-if="savedTeamsView.length > 0"
-        class="team-collection"
-      >
-        <div
-          class="collection-header"
-          @click="toggleUngrouped"
-        >
+      <div v-if="savedTeamsView.length > 0" class="team-collection">
+        <div class="collection-header" @click="toggleUngrouped">
           <span class="collection-name"
             >📂 未归类编队 ({{ savedTeamsView.length }})</span
           >
@@ -90,20 +83,17 @@
           >
         </div>
 
-        <div
-          v-show="ungroupedExpanded"
-          class="collection-teams"
-        >
+        <div v-show="query || ungroupedExpanded" class="collection-teams">
           <TeamCard
             v-for="entry in savedTeamsView"
             :key="entry.index"
             :team="entry.team"
-            :edit-mode="editMode"
+            :version-label="getGameVersion(currentVersionId).shortLabel"
             @load="loadTeam(entry.team)"
             @share="shareTeam(entry.team)"
             @edit="editTeam(entry.team, null, entry.index)"
             @move="moveToCollection(entry.team, null, entry.index)"
-            @remove="deleteTeam(null, entry.index)"
+            @remove="deleteTeam(entry.team, null, entry.index)"
           />
         </div>
       </div>
@@ -112,15 +102,46 @@
         v-if="savedTeamsView.length === 0 && collectionViews.length === 0"
         class="empty-teams"
       >
-        <p>当前版本暂无保存的编队</p>
+        <p>{{ query ? "没有匹配的编队" : "当前版本暂无保存的编队" }}</p>
       </div>
     </div>
+    <BaseModal :show="Boolean(moving)" title="移动编队" @close="moving = null">
+      <label
+        >目标合集
+        <select v-model="destination" :disabled="creating">
+          <option :value="null">未归类</option>
+          <option
+            v-for="collection in teamCollections"
+            :key="collection.name"
+            :value="collection.name"
+          >
+            {{ collection.name }}
+          </option>
+        </select></label
+      >
+      <label><input v-model="creating" type="checkbox" />新建合集</label>
+      <input v-if="creating" v-model.trim="newName" placeholder="新合集名称" />
+      <template #footer
+        ><button @click="moving = null">取消</button
+        ><button
+          :disabled="
+            creating
+              ? !newName || teamCollections.some((c) => c.name === newName)
+              : destination === moving?.fromCollectionName
+          "
+          @click="confirmMove"
+        >
+          确认移动
+        </button></template
+      >
+    </BaseModal>
   </section>
 </template>
 
 <script setup>
   import { computed, ref } from "vue";
-  import { DEFAULT_VERSION_ID } from "@/data/versions.js";
+  import BaseModal from "@/shared/components/BaseModal.vue";
+  import { DEFAULT_VERSION_ID, getGameVersion } from "@/data/versions.js";
   import { resolveTeamVersionId } from "@/features/formation";
   import TeamCard from "@/features/library/components/TeamCard.vue";
 
@@ -144,7 +165,14 @@
     "showImportModal",
   ]);
 
-  const editMode = ref(false);
+  const query = ref("");
+  const moving = ref(null),
+    destination = ref(null),
+    creating = ref(false),
+    newName = ref("");
+  const matches = (team) =>
+    getTeamVersion(team) === props.currentVersionId &&
+    team.name.includes(query.value);
   const ungroupedExpanded = ref(true);
 
   /** 编队所属版本（历史存档未标记版本时归入默认版本） */
@@ -154,7 +182,7 @@
   const savedTeamsView = computed(() =>
     (props.savedTeams || [])
       .map((team, index) => ({ team, index }))
-      .filter((entry) => getTeamVersion(entry.team) === props.currentVersionId),
+      .filter((entry) => matches(entry.team)),
   );
 
   /** 当前版本下的合集视图（合集内仅展示当前版本的编队） */
@@ -165,9 +193,7 @@
         collectionIndex,
         teams: (collection.teams || [])
           .map((team, teamIndex) => ({ team, teamIndex }))
-          .filter(
-            (entry) => getTeamVersion(entry.team) === props.currentVersionId,
-          ),
+          .filter((entry) => matches(entry.team)),
       }))
       .filter((view) => view.teams.length > 0),
   );
@@ -196,17 +222,20 @@
    * 表达，合集内条目没有未分类索引，因此传 null。
    */
   const moveToCollection = (teamItem, fromCollectionName, savedIndex) => {
-    const targetCollectionName = prompt("请输入合集名称：", "");
-    if (!targetCollectionName) return;
-    emit("moveToCollection", {
-      teamItem,
-      fromCollectionName,
-      savedIndex,
-      targetCollectionName,
-    });
+    moving.value = { teamItem, fromCollectionName, savedIndex };
+    destination.value = fromCollectionName;
+    creating.value = false;
+    newName.value = "";
   };
-
-  const deleteTeam = (collectionName, teamIndex) => {
+  const confirmMove = () => {
+    emit("moveToCollection", {
+      ...moving.value,
+      targetCollectionName: creating.value ? newName.value : destination.value,
+    });
+    moving.value = null;
+  };
+  const deleteTeam = (team, collectionName, teamIndex) => {
+    if (!window.confirm("删除已保存编队「" + team.name + "」？")) return;
     emit("deleteTeam", collectionName, teamIndex);
   };
 

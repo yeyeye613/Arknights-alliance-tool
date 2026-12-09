@@ -39,7 +39,7 @@
         </div>
 
         <PoolPanel
-          v-if="isPoolTab"
+          v-if="isPoolTab" :team="team" :team-limit="teamLimit"
           @add-to-team="handleAddToTeam"
           @notify="showTempMessage"
         />
@@ -71,13 +71,14 @@
       <div class="team-col">
         <TeamPanel
           :team="team"
-          :team-limit="teamLimit"
+          :team-limit="teamLimit" :team-name="sourceTeam?.name" :dirty="dirty" :can-undo="previousTeam !== null"
+          @undo="undoTeam" @save-as="openSaveTeamModalWrapper" @cancel-equipment="selectedEquipment = ''"
           :drop-hint="hasEquipmentPool && stagedEquipments.length > 0"
           :selected-equipment="selectedEquipment"
           @update:team="team = $event"
           @update:team-limit="updateTeamLimit"
-          @save-team="openSaveTeamModalWrapper"
-          @clear-team="team = []"
+          @save-team="saveCurrent"
+          @clear-team="clearCurrent"
           @remove-from-team="removeFromTeam"
           @notify="showTempMessage"
           @equipment-equipped="handleEquipmentEquipped"
@@ -98,6 +99,14 @@
       </div>
     </main>
 
+    <BaseModal :show="Boolean(pendingLoad) && !showTeamModal" title="当前编队有未保存修改" @close="pendingLoad = null">
+      <p>载入「{{ pendingLoad?.name }}」前是否保存当前修改？</p>
+      <template #footer>
+        <button @click="pendingLoad = null">取消</button>
+        <button @click="finishLoad(pendingLoad)">放弃修改并加载</button>
+        <button :disabled="!team.length" @click="saveCurrent">保存后加载</button>
+      </template>
+    </BaseModal>
     <SaveTeamDialog
       :show="showTeamModal"
       :currentTeam="team"
@@ -112,7 +121,7 @@
             }
           : null
       "
-      @close="closeTeamModal"
+      @close="cancelTeamDialog"
       @save="saveTeamWrapper"
       @update="updateTeamWrapper"
     />
@@ -184,6 +193,7 @@
   import { useTeamDialog } from "@/app/useTeamDialog.js";
   import { useToast } from "@/app/useToast.js";
   import { getGameVersion } from "@/data/versions.js";
+  import BaseModal from "@/shared/components/BaseModal.vue";
   import PwaUpdatePrompt from "@/shared/components/PwaUpdatePrompt.vue";
   import { useFinePointer } from "@/shared/composables/useFinePointer.js";
 
@@ -281,9 +291,25 @@
     team,
     addToTeam,
     removeFromTeam,
-    handleLimitChange,
     loadTeam: loadTeamFromManagement,
   } = useTeamManagement(teamLimit);
+
+  const sourceTeam = ref(null);
+  const previousTeam = ref(null);
+  const pendingLoad = ref(null);
+  const dirty = computed(() => sourceTeam.value
+    ? JSON.stringify(team.value) !== JSON.stringify(sourceTeam.value.team) || currentVersionId.value !== resolveTeamVersionId(sourceTeam.value)
+    : team.value.length > 0);
+  watch(team, (_, before) => { previousTeam.value = before; }, {flush: "sync"});
+  function undoTeam() {
+    team.value = previousTeam.value;
+    previousTeam.value = null;
+  }
+  function clearCurrent() {
+    if (!team.value.length) return;
+    team.value = [];
+    showTempMessage("编队已清空，可撤销");
+  }
 
   // 存储和分享
   const {
@@ -294,6 +320,7 @@
     saveAllData,
     saveTeam,
     updateTeam,
+    renameTeam,
     deleteTeamOp,
     moveToCollectionOp,
   } = useTeamStorage();
@@ -334,13 +361,20 @@
 
   // 包装loadTeam以切换标签
   const loadTeam = (savedItem) => {
+    if (dirty.value) pendingLoad.value = savedItem;
+    else finishLoad(savedItem);
+  };
+  function finishLoad(savedItem) {
+    pendingLoad.value = null;
+    sourceTeam.value = savedItem;
     // 加载其他版本的编队时自动切换版本，避免盟约统计错乱
     const teamVersion = resolveTeamVersionId(savedItem);
     if (teamVersion !== currentVersionId.value && setVersion(teamVersion)) {
       showTempMessage(`已切换到「${getGameVersion(teamVersion).label}」`);
     }
     loadTeamFromManagement(savedItem);
-    currentTab.value = TABS.TEAM.key;
+    previousTeam.value = null;
+    currentTab.value = TABS.POOL.key;
   };
 
   // 版本切换提示
@@ -375,21 +409,36 @@
   // 包装saveTeam和updateTeam
   const updateTeamLimit = (value) => {
     teamLimit.value = value;
-    handleLimitChange();
   };
 
   const saveTeamWrapper = (teamData) => {
-    saveTeam(teamData, showTempMessage, currentVersionId.value);
+    sourceTeam.value = saveTeam(teamData, showTempMessage, currentVersionId.value);
+    if (pendingLoad.value) finishLoad(pendingLoad.value);
     closeTeamModal();
   };
 
   const updateTeamWrapper = (teamData) => {
-    updateTeam(teamData, showTempMessage, currentVersionId.value);
+    renameTeam(editingTeam.value, teamData.name);
+    showTempMessage("编队已重命名");
     closeTeamModal();
   };
 
+  function cancelTeamDialog() {
+    closeTeamModal();
+    pendingLoad.value = null;
+  }
+
+  function saveCurrent() {
+    if (!sourceTeam.value || !team.value.length) return openSaveTeamModalWrapper();
+    updateTeam(sourceTeam.value, team.value, currentVersionId.value);
+    showTempMessage("编队修改已保存");
+    if (pendingLoad.value) finishLoad(pendingLoad.value);
+  }
+
   // 新增包装函数
   const deleteTeamWrapper = (collectionName, teamIndex) => {
+    const list = collectionName ? teamCollections.value.find(c => c.name === collectionName).teams : savedTeams.value;
+    if (list[teamIndex] === sourceTeam.value) sourceTeam.value = null;
     deleteTeamOp(collectionName, teamIndex, showTempMessage);
   };
 

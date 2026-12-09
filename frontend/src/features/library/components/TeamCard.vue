@@ -2,27 +2,33 @@
   <div class="saved-team-item">
     <div class="team-preview">
       <span class="team-name">{{ team.name }}</span>
+      <small
+        >{{ versionLabel }} · {{ team.team.length }} 人 ·
+        {{ equipmentCount }} 件装备</small
+      >
+      <small v-if="team.updateTime || team.createTime"
+        >更新于 {{ team.updateTime || team.createTime }}</small
+      >
       <div class="team-avatars">
         <img
-          v-for="op in previewOperators"
-          :key="operatorKey(op)"
+          v-for="(op, index) in previewOperators"
+          :key="index"
           :src="getAvatarUrl(op.name)"
           class="preview-avatar"
         />
+        <span v-if="team.team.length > 9">+{{ team.team.length - 9 }}</span>
       </div>
     </div>
     <div class="team-actions">
       <button
-        v-if="!editMode"
         type="button"
         class="action-btn load-btn"
         title="加载编队"
         @click="emit('load')"
       >
-        加载
+        载入编辑
       </button>
       <button
-        v-if="!editMode"
         type="button"
         class="action-btn share-small-btn"
         title="分享编队"
@@ -30,33 +36,33 @@
       >
         分享
       </button>
-      <button
-        v-if="editMode"
-        type="button"
-        class="action-btn edit-btn"
-        title="编辑"
-        @click="emit('edit')"
-      >
-        编辑
-      </button>
-      <button
-        v-if="editMode"
-        type="button"
-        class="action-btn move-btn"
-        title="移动到合集"
-        @click="emit('move')"
-      >
-        移动
-      </button>
-      <button
-        v-if="editMode"
-        type="button"
-        class="action-btn delete-btn"
-        title="删除"
-        @click="emit('remove')"
-      >
-        删除
-      </button>
+      <details>
+        <summary aria-label="更多编队操作">⋯</summary>
+        <button
+          type="button"
+          class="action-btn edit-btn"
+          title="重命名"
+          @click="emit('edit')"
+        >
+          重命名
+        </button>
+        <button
+          type="button"
+          class="action-btn move-btn"
+          title="移动到合集"
+          @click="emit('move')"
+        >
+          移动
+        </button>
+        <button
+          type="button"
+          class="action-btn delete-btn"
+          title="删除"
+          @click="emit('remove')"
+        >
+          删除
+        </button>
+      </details>
     </div>
   </div>
 </template>
@@ -64,7 +70,6 @@
 <script setup>
   import { computed } from "vue";
 
-  import { operatorKey } from "@/entities/operator";
   import { getAvatarUrl } from "@/shared/lib/assets.js";
 
   /**
@@ -76,13 +81,17 @@
   const props = defineProps({
     /** 已保存编队：{ name, team: [{ id, avatar }], version? } */
     team: { type: Object, required: true },
-    /** 编辑模式：显示编辑 / 移动 / 删除，隐藏加载 / 分享 */
-    editMode: Boolean,
+    versionLabel: String,
   });
 
   const emit = defineEmits(["load", "share", "edit", "move", "remove"]);
 
-  /** 头像墙最多 9 个 */
+  const equipmentCount = computed(() =>
+    props.team.team.reduce(
+      (count, op) => count + (op.equipments?.length || 0),
+      0,
+    ),
+  );
   const previewOperators = computed(() => (props.team.team || []).slice(0, 9));
 </script>
 
@@ -125,6 +134,7 @@
   }
 
   .team-preview {
+    flex-wrap: wrap;
     display: flex;
     align-items: center;
     gap: 12px;
@@ -151,6 +161,10 @@
     font-weight: 500;
   }
 
+  summary {
+    cursor: pointer;
+    padding: 5px;
+  }
   .team-actions {
     display: flex;
     gap: 6px;
