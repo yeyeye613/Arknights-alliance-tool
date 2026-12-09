@@ -333,6 +333,48 @@ describe("规程对局操作", () => {
       "刷新 ｜ 商店：",
     );
   });
+  it("结算卡片按层数预览效果，激活取决于场上和整备区的不同干员", async () => {
+    const wrapper = setup();
+    await wrapper.setProps({
+      operators: {
+        A: { tier: "Ⅰ", covenants: ["炎", "奇迹", "远见", "投资人"] },
+        B: operators.B,
+      },
+      covenants: Object.fromEntries(
+        ["炎", "奇迹", "远见", "投资人"].map((name) => [
+          name,
+          { group: name === "炎" ? "core" : "additional", activateCount: 1 },
+        ]),
+      ),
+    });
+    await wrapper.find("#research-tab-settlement").trigger("click");
+    const card = (name) =>
+      wrapper.get(`[aria-label="${name}层数"]`).element.closest("label")
+        .textContent;
+    await wrapper.get('[aria-label="奇迹层数"]').setValue(1);
+    expect(card("奇迹")).toMatch(/未激活.*18.25%/s);
+    await wrapper.get('[aria-label="投资人层数"]').setValue(100);
+    expect(card("投资人")).toMatch(/未激活.*×3/s);
+    await wrapper.find(".operator-card").trigger("click");
+    for (const name of ["远见", "奇迹", "投资人"])
+      expect(card(name)).toContain("已激活");
+    await wrapper.find(".group-switch button").trigger("click");
+    expect(card("炎")).toContain("未激活");
+    await wrapper.find(".unit-select").trigger("click");
+    await wrapper.get('[data-cell="1,0"]').trigger("click");
+    expect(card("炎")).toContain("已激活");
+    await wrapper.get(".next-round").trigger("click");
+    await wrapper.get("#research-tab-history").trigger("click");
+    const rows = wrapper
+      .findAll(".history section")
+      .at(-1)
+      .findAll("li")
+      .map((row) => row.text());
+    expect(rows).toEqual([
+      "资金重置为 5 · 商店已自动刷新",
+      expect.stringMatching(/^商店：/),
+    ]);
+  });
   it("调整站位只在回合结束时记录一次最终格位与朝向", async () => {
     const wrapper = setup();
     await wrapper.find(".operator-card").trigger("click");

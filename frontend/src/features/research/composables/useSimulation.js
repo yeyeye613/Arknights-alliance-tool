@@ -63,13 +63,17 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     get: () => layers.value["投资人"] || 0,
     set: (value) => setLayers("投资人", value),
   });
+  const investorTriggersAtLevel = computed(() =>
+    investor.value >= 100 ? 3 : 2,
+  );
   const investorMultiplier = computed(() =>
-    activeCovenants.value["投资人"] ? (investor.value >= 100 ? 3 : 2) : 1,
+    activeCovenants.value["投资人"] ? investorTriggersAtLevel.value : 1,
+  );
+  const miracleChanceAtLevel = computed(() =>
+    Math.min(1, (18 + 0.25 * miracle.value) / 100),
   );
   const miracleChance = computed(() =>
-    activeCovenants.value["奇迹"]
-      ? Math.min(1, (18 + 0.25 * miracle.value) / 100)
-      : 0,
+    activeCovenants.value["奇迹"] ? miracleChanceAtLevel.value : 0,
   );
   const refreshPrice = computed(() => (freeRefreshes.value > 0 ? 0 : 1));
   const extraIncome = ref(0),
@@ -471,8 +475,9 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     refill(wasFrozen ? shop.value : [], wasFrozen ? shopEquipment.value : null);
     frozen.value = false;
     record(
-      `资金重置为 ${money.value} · ${wasFrozen ? "已保留冻结卡牌并补位，冻结已解除" : "商店已自动刷新"} ｜ ${shopDescription()}`,
+      `资金重置为 ${money.value} · ${wasFrozen ? "已保留冻结卡牌并补位，冻结已解除" : "商店已自动刷新"}`,
     );
+    history.value.push({ round: round.value, action: shopDescription() });
   }
   function equip(id, name) {
     const unit = units.value.find((item) => item.id === id);
@@ -520,6 +525,8 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     investor,
     activeCovenants,
     investorMultiplier,
+    investorTriggersAtLevel,
+    miracleChanceAtLevel,
     miracleChance,
     freeRefreshes,
     refreshPrice,

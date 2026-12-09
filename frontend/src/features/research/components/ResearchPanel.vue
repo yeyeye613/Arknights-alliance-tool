@@ -250,6 +250,11 @@
             :view-mode="settlementView"
           >
             <template #control="{ covenant: name }">
+              <small
+                class="activation-state"
+                :class="{ active: activeCovenants[name] }"
+                >{{ activeCovenants[name] ? "已激活" : "未激活" }}</small
+              >
               <input
                 :value="layers[name] || 0"
                 :aria-label="name + '层数'"
@@ -259,13 +264,16 @@
                 @change="updateLayers(name, $event)"
               />
               <small v-if="name === '奇迹'"
-                >免费 {{ (miracleChance * 100).toFixed(1) }}%{{
+                >{{ activeCovenants[name] ? "免费刷新" : "激活后免费刷新" }}
+                {{ Number((miracleChanceAtLevel * 100).toFixed(2)) }}%{{
                   miracleActive ? " · 已保底" : ""
                 }}</small
               >
               <small v-if="name === '远见'">每 10 层 +2 资金</small>
               <small v-if="name === '投资人'"
-                >获得时 ×{{ investorMultiplier }}</small
+                >{{ activeCovenants[name] ? "获得时" : "激活后获得时" }} ×{{
+                  investorTriggersAtLevel
+                }}</small
               >
             </template>
           </CovenantFilterRow>
@@ -565,8 +573,9 @@
   const {
     finished,
     layers,
-    investorMultiplier,
-    miracleChance,
+    activeCovenants,
+    investorTriggersAtLevel,
+    miracleChanceAtLevel,
     freeRefreshes,
     refreshPrice,
     purchasePrice,
@@ -783,6 +792,13 @@
   .icon-filter-row input {
     width: 90%;
     text-align: center;
+  }
+  .activation-state {
+    color: #a4afb6;
+  }
+  .activation-state.active {
+    color: #91e7bd;
+    font-weight: bold;
   }
   .icon-filter-row small {
     font-size: 10px;
