@@ -6,7 +6,6 @@ import { computed, ref } from "vue";
 import {
   CORE_GROUP,
   ADDITIONAL_GROUP,
-  DEFAULT_VERSION_ID,
   GAME_VERSIONS,
   getCovenantsByGroup,
   getGameVersion,
@@ -19,7 +18,7 @@ function readStoredVersion() {
   if (stored && isValidVersionId(stored)) {
     return stored;
   }
-  return DEFAULT_VERSION_ID;
+  return "guicheng-12-02";
 }
 
 // 模块级单例，保证所有组件共享同一份版本状态

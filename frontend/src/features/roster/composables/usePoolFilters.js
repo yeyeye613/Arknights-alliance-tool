@@ -1,3 +1,4 @@
+import { cycleCovenantFilter } from "../domain/cycleCovenantFilter.js";
 import { computed, onMounted, ref, watch } from "vue";
 
 import { collectTraitOptions } from "@/features/roster/domain/filterOperators";
@@ -77,18 +78,9 @@ export function usePoolFilters({
   const toggleCov = (row, name) => {
     const key = row === "main" ? "mainCovenant" : "subCovenant";
 
-    if (filters.value[key] === name) {
-      setFilter(key, "");
-      if (!banned.value.includes(name)) {
-        banned.value = [...banned.value, name];
-      }
-      return;
-    }
-    if (banned.value.includes(name)) {
-      banned.value = banned.value.filter((cov) => cov !== name);
-      return;
-    }
-    setFilter(key, name);
+    const next = cycleCovenantFilter(filters.value[key], banned.value, name);
+    setFilter(key, next.selected);
+    banned.value = next.banned;
   };
 
   /** 当前生效的筛选项摘要（`{ key, label }`，清除动作由 clearFilter 处理） */

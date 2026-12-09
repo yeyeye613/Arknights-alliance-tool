@@ -275,8 +275,8 @@ describe("页面整合", () => {
     const wrapper = mount(App, { attachTo: document.body });
     await nextTick();
 
-    const tabs = wrapper.findAll(".tab-item").map((tab) => tab.text());
-    expect(tabs).toEqual(["干员池", "装备池", "我的编队"]);
+    const tabs = wrapper.findAll(".tab-item").filter((tab) => tab.element.closest('main').style.display !== 'none').map((tab) => tab.text());
+    expect(tabs).toEqual(["干员池", "装备池", "我的编队", "对局模拟"]);
 
     // 默认停在干员池
     expect(wrapper.find(".operator-pool").exists()).toBe(true);

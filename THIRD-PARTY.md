@@ -5,7 +5,7 @@
 | 内容 | 位置 | 权利人 |
 | --- | --- | --- |
 | 游戏数据 | `frontend/src/data/` | 上海鹰角网络科技有限公司及其关联公司 |
-| 游戏图像 | `frontend/public/resource/image/` | 上海鹰角网络科技有限公司及其关联公司 |
+| 游戏图像 | `frontend/public/resource/image/`、`frontend/public/resource/battlefields/` | 上海鹰角网络科技有限公司及其关联公司 |
 | PRTS 整理性内容 | 数据条目中的分类与层级划分 | PRTS 编辑者（CC BY-NC-SA 4.0） |
 
 ## 游戏数据
@@ -14,13 +14,17 @@
 
 来源：[PRTS 明日方舟中文 Wiki](https://prts.wiki) 的[卫戍协议：盟约](https://prts.wiki/w/卫戍协议：盟约)与[卫戍协议·规程 / PRTS盟约记录](https://prts.wiki/w/卫戍协议·规程/PRTS盟约记录)。规程 12.02 热更新差量据喵宇404的本地数据对比图整理，逐项范围见 [热更新数据](docs/rules/guicheng-2026-12-02.md)。
 
+编队面板的策略替换效果参考用户提供的《S.W.E.E.P.策略报告》文本；策略数值未用于战斗模拟。
+
 处理方式：页面表格转为 JSON，字段重命名为 camelCase，删去与本工具无关的列。干员名称、职业、星级、盟约归属、装备价格等字段取自页面表格，未重新计算；效果描述与装备风味文本按原文保留。
+
+`frontend/src/features/research/domain/battlefields.js` 的常规战场格位，参考 memo_makura 的[卫戍协议·规程阵容编辑器](https://www.bilibili.com/toy/weishu-lineup/index.html)公开地图数据，并与仓库已有的 PRTS 地图图像核对。仅整理地形与装置位置事实，重新编码为本项目的地形表；未复制参考页面的程序或界面素材。游戏地图及地形内容的权利仍归鹰角，参考工具未声明向本项目授予许可。
 
 版权：PRTS 站点版权声明把游戏图片、动画、音频与文本原文的权利归入鹰角，明确不适用其站点的知识共享许可。因此这部分内容既不在 MIT 范围内，也不在 CC BY-NC-SA 范围内。
 
 ## 游戏图像
 
-位置：`frontend/public/resource/image/`，共 462 个文件，含干员头像、职业图标、装备图标、盟约与活动图标。
+位置：`frontend/public/resource/image/` 中含干员头像、职业图标、装备图标、盟约与活动图标；`frontend/public/resource/battlefields/` 中含规程战场地图。地图素材来自 [PRTS 规程战场一览](https://prts.wiki/w/卫戍协议·规程/战场一览)。
 
 版权：归上海鹰角网络科技有限公司及其关联公司。PRTS 仅作托管，不主张权利，也无权转授。
 

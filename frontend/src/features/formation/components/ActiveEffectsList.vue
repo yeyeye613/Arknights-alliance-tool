@@ -18,9 +18,28 @@
       v-show="isExpanded"
       class="collapse-content"
     >
+      <label
+        v-if="versionId === 'guicheng-12-02'"
+        class="strategy-control"
+      >
+        策略
+        <select
+          v-model="strategyId"
+          aria-label="盟约效果策略"
+        >
+          <option value="">默认</option>
+          <option
+            v-for="strategy in STRATEGY_EFFECTS"
+            :key="strategy.id"
+            :value="strategy.id"
+          >
+            {{ strategy.label }}
+          </option>
+        </select>
+      </label>
       <ul>
         <li
-          v-for="cov in activeCovList"
+          v-for="cov in displayedCovenants"
           :key="cov.name"
         >
           <span class="gold">【{{ cov.name }}】</span>
@@ -38,15 +57,24 @@
 </template>
 
 <script setup>
-  import { ref } from "vue";
+  import { computed, ref } from "vue";
+  import { STRATEGY_EFFECTS, resolveCovenantEffects } from "@/features/covenants";
 
-  /** 已激活盟约的效果明细：折叠块自身只维护展开态 */
-  defineProps({
+  /** 已激活盟约的效果明细与策略展示切换 */
+  const props = defineProps({
     /** useCovenantStats 的 activeCovList：{ name, effects[] }[] */
     activeCovList: { type: Array, default: () => [] },
+    versionId: { type: String, required: true },
   });
 
   const isExpanded = ref(false);
+  const strategyId = ref("");
+  const displayedCovenants = computed(() =>
+    props.activeCovList.map((cov) => ({
+      ...cov,
+      effects: resolveCovenantEffects(cov, strategyId.value),
+    })),
+  );
 </script>
 
 <style scoped>
@@ -85,6 +113,24 @@
     list-style: none;
     padding: 0;
     margin: 0;
+  }
+
+  .strategy-control {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+
+  .strategy-control select {
+    max-width: 100%;
+    padding: 5px 8px;
+    border: 1px solid #555;
+    border-radius: 4px;
+    background: #252525;
+    color: #ddd;
   }
 
   .collapse-content li {
