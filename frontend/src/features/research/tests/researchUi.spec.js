@@ -258,8 +258,10 @@ describe("规程对局操作", () => {
     expect(wrapper.find(".feedback").text()).toContain("已出售 A");
     await wrapper.find("#research-tab-probability").trigger("click");
     await wrapper.find(".odds-inputs select").setValue(2);
-    await wrapper.find(".target-select select").setValue("A");
-    await wrapper.find(".target-select select").setValue("B");
+    await wrapper.find('[aria-label="搜索听牌干员"]').setValue("A");
+    await wrapper.find(".target-matches button").trigger("click");
+    await wrapper.find('[aria-label="搜索听牌干员"]').setValue("B");
+    await wrapper.find(".target-matches button").trigger("click");
     expect(wrapper.findAll(".listen-row")).toHaveLength(2);
     const before = wrapper.find(".listen-row small").text();
     await wrapper.find('[aria-label="A 队友占池"]').setValue(2);
@@ -305,13 +307,32 @@ describe("规程对局操作", () => {
     await wrapper.find('[aria-label="远见层数"]').setValue(20);
     expect(wrapper.find(".funds strong").text()).toBe("8");
     await wrapper.find('[aria-label="投资人层数"]').setValue(100);
-    expect(wrapper.findAll(".layer-card")).toHaveLength(3);
+    expect(wrapper.findAll(".control-item img")).toHaveLength(3);
+    await wrapper.findAll(".view-btn")[1].trigger("click");
+    expect(wrapper.findAll(".control-item img")).toHaveLength(0);
+    expect(wrapper.find(".control-grid").text()).toContain("奇迹");
     await wrapper.find(".group-switch button").trigger("click");
     await wrapper.find('[aria-label="炎层数"]').setValue(8);
     await wrapper.findAll(".group-switch button")[1].trigger("click");
     expect(wrapper.find('[aria-label="远见层数"]').element.value).toBe("20");
   });
 
+  it("同回合连续招募合计花费，刷新和新商店只占一行", async () => {
+    const wrapper = setup();
+    await wrapper.find("#extra-income").setValue(5);
+    await wrapper.find(".income-form").trigger("submit");
+    await wrapper.findAll(".operator-card")[0].trigger("click");
+    await wrapper.findAll(".operator-card")[1].trigger("click");
+    expect(wrapper.findAll(".history li").at(-1).text()).toContain(
+      "已招募 A、A −4",
+    );
+    const count = wrapper.findAll(".history li").length;
+    await wrapper.find(".refresh-button").trigger("click");
+    expect(wrapper.findAll(".history li")).toHaveLength(count + 1);
+    expect(wrapper.findAll(".history li").at(-1).text()).toContain(
+      "刷新 ｜ 商店：",
+    );
+  });
   it("调整站位只在回合结束时记录一次最终格位与朝向", async () => {
     const wrapper = setup();
     await wrapper.find(".operator-card").trigger("click");
@@ -326,7 +347,9 @@ describe("规程对局操作", () => {
       .findAll(".history li")
       .filter((row) => row.text().includes("最终站位"));
     expect(snapshots).toHaveLength(1);
-    expect(snapshots[0].text()).toContain("第 1 回合");
-    expect(snapshots[0].text()).toContain("A（5列3行 ↑）");
+    expect(wrapper.findAll(".history h3").map((title) => title.text())).toEqual(
+      ["第 1 回合", "第 2 回合"],
+    );
+    expect(snapshots[0].text()).toContain("A（5,3 ↑）");
   });
 });

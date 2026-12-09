@@ -1,54 +1,23 @@
 <template>
   <div class="icon-filter-row">
-    <span class="row-label">{{ label }}</span>
+    <span v-if="label" class="row-label">{{ label }}</span>
     <span
       v-if="hint"
       class="cov-hint"
       >{{ hint }}</span
     >
 
-    <!-- 图标形态 -->
-    <div
-      v-if="viewMode === 'icon'"
-      class="icon-list"
-    >
-      <button
-        v-for="name in names"
-        :key="name"
-        type="button"
-        class="cov-icon"
-        :class="{ active: selected === name, banned: banned.includes(name) }"
-        @mouseenter="emit('hover', name, $event)"
-        @mousemove="emit('hover-move', $event)"
-        @mouseleave="emit('hover-leave')"
-        @click="emit('toggle', name)"
-      >
-        <img
-          :src="getIconUrl(name)"
-          :alt="name"
-          @error="handleImgError"
-        />
-      </button>
-    </div>
-
-    <!-- 文字形态 -->
-    <div
-      v-else
-      class="chip-list"
-    >
-      <button
-        v-for="name in names"
-        :key="name"
-        type="button"
-        class="chip"
-        :class="{ active: selected === name, banned: banned.includes(name) }"
-        @mouseenter="emit('hover', name, $event)"
-        @mousemove="emit('hover-move', $event)"
-        @mouseleave="emit('hover-leave')"
-        @click="emit('toggle', name)"
-      >
-        {{ name }}
-      </button>
+    <div :class="$slots.control ? 'control-grid' : viewMode === 'icon' ? 'icon-list' : 'chip-list'">
+      <component v-for="name in names" :key="name" :is="$slots.control ? 'label' : 'button'"
+        :type="$slots.control ? undefined : 'button'"
+        :class="[$slots.control ? 'control-item' : viewMode === 'icon' ? 'cov-icon' : 'chip', {active:selected === name, banned:banned.includes(name)}]"
+        :title="name"
+        @mouseenter="emit('hover', name, $event)" @mousemove="emit('hover-move', $event)" @mouseleave="emit('hover-leave')"
+        @click="!$slots.control && emit('toggle', name)">
+        <img v-if="viewMode === 'icon'" :src="getIconUrl(name)" :alt="name" @error="handleImgError" />
+        <span v-else>{{ name }}</span>
+        <slot name="control" :covenant="name" />
+      </component>
     </div>
   </div>
 </template>
@@ -89,6 +58,9 @@
 <style scoped src="@/features/roster/components/filter-controls.css"></style>
 
 <style scoped>
+  .control-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(68px,1fr)); gap:5px; width:100%; }
+  .control-item { display:flex; flex-direction:column; align-items:center; gap:3px; border:1px solid #40505a; padding:4px 2px; border-radius:4px; min-width:0; }
+  .control-item img { width:27px; height:27px; }
   .icon-list {
     display: flex;
     flex-wrap: wrap;

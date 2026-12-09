@@ -221,15 +221,16 @@
           <p class="side-note">
             自然收入在下回合重置；特质等额外收入在此手动录入。
           </p>
-          <ol class="history">
-            <li
-              v-for="(entry, index) in [...history].reverse()"
-              :key="history.length - index"
-            >
-              <small>第 {{ entry.round }} 回合</small>
-              <p>{{ entry.action }}</p>
-            </li>
-          </ol>
+          <div class="history">
+            <section v-for="group in historyRounds" :key="group.round">
+              <h3>第 {{ group.round }} 回合</h3>
+              <ol>
+                <li v-for="(entry, index) in group.entries" :key="index">
+                  {{ entry.action }}
+                </li>
+              </ol>
+            </section>
+          </div>
         </template>
         <template v-else-if="sidebarTab === 'settlement'">
           <div class="group-switch" role="group" aria-label="层数分类">
@@ -242,13 +243,13 @@
               {{ group.label }}
             </button>
           </div>
-          <div class="layer-grid">
-            <label
-              v-for="name in visibleCovenants"
-              :key="name"
-              class="layer-card"
-            >
-              <img :src="getIconUrl(name)" alt="" /><strong>{{ name }}</strong>
+          <FilterViewSwitch v-model="settlementView" />
+          <CovenantFilterRow
+            label=""
+            :names="visibleCovenants"
+            :view-mode="settlementView"
+          >
+            <template #control="{ covenant: name }">
               <input
                 :value="layers[name] || 0"
                 :aria-label="name + '层数'"
@@ -266,8 +267,8 @@
               <small v-if="name === '投资人'"
                 >获得时 ×{{ investorMultiplier }}</small
               >
-            </label>
-          </div>
+            </template>
+          </CovenantFilterRow>
           <h3>本回合战斗叠层</h3>
           <p class="side-note">
             默认触发至层数上限，可修改次数；结束回合时结算。无上限的特质默认 0
@@ -317,25 +318,52 @@
                 aria-label="D 几次"
             /></label>
           </div>
-          <label class="target-select"
-            >添加听牌干员
-            <select
-              :value="''"
-              :disabled="targets.length >= 8"
-              @change="addTarget($event)"
-            >
-              <option value="" disabled>
-                {{ targets.length >= 8 ? "已选满 8 名" : "选择干员" }}
-              </option>
-              <option
+          <details class="target-picker">
+            <summary>筛选听牌干员（{{ targets.length }}/8）</summary>
+            <input
+              v-model.trim="targetQuery"
+              type="search"
+              aria-label="搜索听牌干员"
+              placeholder="搜索干员名称"
+            />
+            <div class="target-filters">
+              <select v-model="targetTier" aria-label="筛选阶数">
+                <option value="">全部阶数</option>
+                <option
+                  v-for="tier in TIERS.slice(0, analysisLevel)"
+                  :key="tier"
+                >
+                  {{ tier }}
+                </option>
+              </select>
+              <select
+                v-for="group in settlementGroups"
+                :key="group.id"
+                v-model="targetGroups[group.id]"
+                :aria-label="'筛选' + group.label"
+              >
+                <option value="">全部{{ group.label }}</option>
+                <option
+                  v-for="name in getCovenantsByGroup(props, group.id)"
+                  :key="name"
+                >
+                  {{ name }}
+                </option>
+              </select>
+            </div>
+            <div class="target-matches">
+              <button
                 v-for="name in availableTargets"
                 :key="name"
-                :value="name"
+                :aria-pressed="targets.includes(name)"
+                :disabled="targets.length >= 8 && !targets.includes(name)"
+                @click="toggleTarget(name)"
               >
-                {{ operators[name].tier }} · {{ name }}
-              </option>
-            </select>
-          </label>
+                {{ name }}
+              </button>
+              <span v-if="!availableTargets.length">无匹配干员</span>
+            </div>
+          </details>
           <div v-for="(name, index) in targets" :key="name" class="listen-row">
             <div>
               <strong>{{ name }}</strong><small
@@ -523,12 +551,10 @@
     SHOP_SLOTS,
     TIERS,
   } from "@/features/research/domain/simulation.js";
+  import FilterViewSwitch from "@/shared/components/FilterViewSwitch.vue";
+  import { CovenantFilterRow } from "@/features/roster";
   import { getCovenantsByGroup } from "@/entities/covenant";
-  import {
-    getAvatarUrl,
-    getEquipmentIconUrl,
-    getIconUrl,
-  } from "@/shared/lib/assets.js";
+  import { getAvatarUrl, getEquipmentIconUrl } from "@/shared/lib/assets.js";
   import { getCombinedEquipments } from "@/features/equipment";
 
   const props = defineProps({
@@ -638,10 +664,26 @@
       analysisLevel.value,
     ),
   );
+  const targetQuery = ref("");
+  const targetTier = ref("");
+  const targetGroups = ref({ core: "", additional: "" });
+  watch(analysisLevel, () => {
+    if (!TIERS.slice(0, analysisLevel.value).includes(targetTier.value))
+      targetTier.value = "";
+  });
   const availableTargets = computed(() =>
     shopPool(props.operators, [], {}, analysisLevel.value)
       .map((card) => card.name)
-      .filter((name) => !targets.value.includes(name)),
+      .filter((name) => {
+        const operator = props.operators[name];
+        return (
+          name.toLowerCase().includes(targetQuery.value.toLowerCase()) &&
+          (!targetTier.value || operator.tier === targetTier.value) &&
+          Object.values(targetGroups.value).every(
+            (group) => !group || operator.covenants?.includes(group),
+          )
+        );
+      }),
   );
   const odds = computed(() =>
     targets.value.length &&
@@ -661,10 +703,21 @@
       style: "percent",
       maximumFractionDigits: 2,
     }).format(value);
-  function addTarget(event) {
-    targets.value.push(event.target.value);
-    event.target.value = "";
+  function toggleTarget(name) {
+    if (targets.value.includes(name))
+      targets.value = targets.value.filter((item) => item !== name);
+    else targets.value.push(name);
   }
+  const settlementView = ref("icon");
+  const historyRounds = computed(() => {
+    const groups = [];
+    for (const entry of history.value) {
+      if (groups.at(-1)?.round !== entry.round)
+        groups.push({ round: entry.round, entries: [] });
+      groups.at(-1).entries.push(entry);
+    }
+    return groups;
+  });
   function updateTargetCopies(name, event) {
     setTeammateCopies(name, event.target.valueAsNumber);
     event.target.value = teammateCopies.value[name] || 0;
@@ -724,33 +777,42 @@
     color: #b9f4e4;
     background: #28423e;
   }
-  .layer-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(70px, 1fr));
-    gap: 6px;
-    margin-bottom: 14px;
+  .icon-filter-row {
+    margin: 6px 0 12px;
   }
-  .layer-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-    padding: 5px 2px;
-    border: 1px solid #40505a;
-    border-radius: 4px;
-  }
-  .layer-card img {
-    width: 28px;
-    height: 28px;
-    object-fit: contain;
-  }
-  .layer-card input {
+  .icon-filter-row input {
     width: 90%;
     text-align: center;
   }
-  .layer-card small {
+  .icon-filter-row small {
     font-size: 10px;
-    color: #acbdc8;
+  }
+  .target-picker {
+    margin: 10px 0;
+  }
+  .target-picker input {
+    width: 100%;
+    margin-top: 6px;
+  }
+  .target-filters {
+    display: flex;
+    gap: 3px;
+    margin: 4px 0;
+  }
+  .target-filters select {
+    flex: 1;
+    min-width: 0;
+  }
+  .target-matches {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    max-height: 8rem;
+    overflow: auto;
+  }
+  .target-matches [aria-pressed="true"] {
+    border-color: #79cbb8;
+    color: #b9f4e4;
   }
   .equipment-target {
     display: flex;
@@ -1222,34 +1284,20 @@
     flex: 1;
     min-width: 0;
   }
-  .history {
+  .history h3 {
+    margin: 10px 0 3px;
+    font-size: 13px;
+  }
+  .history ol {
     list-style: none;
     margin: 0;
-    padding: 0;
+    padding: 0 0 0 8px;
+    border-left: 1px solid #43525b;
   }
   .history li {
-    border-left: 1px solid #43525b;
-    padding: 0 0 16px 13px;
-    position: relative;
-  }
-  .history li::before {
-    content: "";
-    position: absolute;
-    width: 5px;
-    height: 5px;
-    background: #75b4a4;
-    border-radius: 50%;
-    left: -3px;
-    top: 5px;
-  }
-  .history small {
-    color: #8298a6;
-    font-size: 10px;
-  }
-  .history p {
-    line-height: 1.7;
+    padding: 2px 0;
     font-size: 12px;
-    margin-top: 3px;
+    line-height: 1.45;
     overflow-wrap: anywhere;
   }
   .teammate-form {

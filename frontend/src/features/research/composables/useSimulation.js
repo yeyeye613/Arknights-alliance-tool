@@ -242,7 +242,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     history.value.push({ round: round.value, action });
     notify(action);
   }
-  function recordTransaction(action, settle) {
+  function recordTransaction(action, settle, purchase) {
     const effects = new Map();
     transactionEffects = effects;
     try {
@@ -253,7 +253,27 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     const details = Array.from(effects, ([text, count]) =>
       count > 1 ? `${text} ×${count}` : text,
     );
-    record([action, ...details].join(" ｜ "));
+    const text = [action, ...details].join(" ｜ ");
+    const previous = history.value.at(-1);
+    if (purchase && previous?.purchase && previous.round === round.value) {
+      previous.purchase.names.push(purchase.name);
+      previous.purchase.cost += purchase.price;
+      previous.purchase.effects.push(...details);
+      const { names, cost, effects } = previous.purchase;
+      previous.action = [
+        `已招募 ${names.join("、")} −${cost}`,
+        ...effects,
+      ].join(" ｜ ");
+      notify(text);
+    } else {
+      record(text);
+      if (purchase)
+        history.value.at(-1).purchase = {
+          names: [purchase.name],
+          cost: purchase.price,
+          effects: details,
+        };
+    }
   }
   function refill(retained = [], retainedEquipment = null) {
     shop.value = drawShop(
@@ -266,14 +286,11 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     shopEquipment.value =
       retainedEquipment || drawShopEquipment(equipments.value, level.value);
   }
-  function logShop() {
-    history.value.push({
-      round: round.value,
-      action: `商店：${shop.value.map((name) => name || "空").join("、")}；装备：${shopEquipment.value || "空"}`,
-    });
+  function shopDescription() {
+    return `商店：${shop.value.map((name) => name || "空").join("、")}；装备：${shopEquipment.value || "空"}`;
   }
   refill();
-  logShop();
+  history.value.push({ round: round.value, action: shopDescription() });
   function toggleFreeze() {
     frozen.value = !frozen.value;
     record(
@@ -334,13 +351,19 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     if (!price) freeRefreshes.value -= 1;
     roundRefreshes.value += 1;
     refill();
-    if (miracleChance.value && Math.random() < miracleChance.value) {
-      freeRefreshes.value += 1;
-      record("奇迹触发 · 下次刷新免费");
-    }
-    logShop();
+    const bonus = miracleChance.value && Math.random() < miracleChance.value;
+    if (bonus) freeRefreshes.value += 1;
     record(
-      `商店已刷新 · ${price ? "−1 资金" : "免费"}${freeRefreshes.value ? ` · 剩余免费刷新 ${freeRefreshes.value} 次` : ""}${miracleActive.value ? " · 最右栏为本阶保底" : ""}${frozen.value ? " · 继续保持冻结" : ""}`,
+      [
+        `刷新${price ? "" : "（免费）"}`,
+        shopDescription(),
+        bonus ? "奇迹 · 下次免费" : "",
+      ]
+        .filter(Boolean)
+        .join(" ｜ "),
+    );
+    notify(
+      `商店已刷新${miracleActive.value ? " · 本阶保底" : ""}${freeRefreshes.value ? " · 剩余免费刷新 " + freeRefreshes.value + " 次" : ""}`,
     );
   }
   function obtain(name) {
@@ -383,7 +406,10 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     money.value -= price;
     roundSpent.value += price;
     shop.value[index] = null;
-    recordTransaction(`已招募 ${name} · −${price} 资金`, () => obtain(name));
+    recordTransaction(`已招募 ${name} −${price}`, () => obtain(name), {
+      name,
+      price,
+    });
   }
   function takeReward(name) {
     if (!rewards.value[0]?.includes(name)) return;
@@ -419,7 +445,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
       .sort((a, b) => a.y - b.y || a.x - b.x)
       .map(
         (unit) =>
-          `${unit.name}（${unit.x + 1}列${unit.y + 1}行 ${["↑", "→", "↓", "←"][unit.direction ?? 1]}）`,
+          `${unit.name}（${unit.x + 1},${unit.y + 1} ${["↑", "→", "↓", "←"][unit.direction ?? 1]}）`,
       );
     record(`最终站位 #${fieldId} · ${positions.join("、") || "无人部署"}`);
     const previousMoney = money.value;
@@ -429,7 +455,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     const earned = money.value - previousMoney;
     if (round.value === 14) {
       finished.value = true;
-      record("第 14 回合已结算 · 对局结束");
+      record("对局结束");
       return;
     }
     round.value += 1;
@@ -444,9 +470,8 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     const wasFrozen = frozen.value;
     refill(wasFrozen ? shop.value : [], wasFrozen ? shopEquipment.value : null);
     frozen.value = false;
-    logShop();
     record(
-      `第 ${round.value} 回合 · 资金重置为 ${money.value} · ${wasFrozen ? "已保留冻结卡牌并补位，冻结已解除" : "商店已自动刷新"}`,
+      `资金重置为 ${money.value} · ${wasFrozen ? "已保留冻结卡牌并补位，冻结已解除" : "商店已自动刷新"} ｜ ${shopDescription()}`,
     );
   }
   function equip(id, name) {

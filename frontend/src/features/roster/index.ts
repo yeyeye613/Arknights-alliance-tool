@@ -9,3 +9,5 @@ export {
   moveTraitTooltip,
   showTraitTooltip,
 } from "./composables/useTraitTooltip.js";
+
+export { default as CovenantFilterRow } from "./components/CovenantFilterRow.vue";

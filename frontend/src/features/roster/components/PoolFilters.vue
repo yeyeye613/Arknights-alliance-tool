@@ -41,30 +41,7 @@
       <!-- 视图切换：只在筛选展开时出现 -->
       <div class="icon-filter-row view-row">
         <span class="row-label">视图</span>
-        <div
-          class="view-switch"
-          role="group"
-          aria-label="筛选展示方式"
-        >
-          <button
-            type="button"
-            class="view-btn"
-            :class="{ active: viewMode === 'icon' }"
-            title="图标筛选"
-            @click="emit('update:viewMode', 'icon')"
-          >
-            图标
-          </button>
-          <button
-            type="button"
-            class="view-btn"
-            :class="{ active: viewMode === 'text' }"
-            title="文字筛选"
-            @click="emit('update:viewMode', 'text')"
-          >
-            文字
-          </button>
-        </div>
+        <FilterViewSwitch :model-value="viewMode" @update:model-value="emit('update:viewMode', $event)" />
       </div>
 
       <!-- 阶数 -->
@@ -162,6 +139,7 @@
 </template>
 
 <script setup>
+  import FilterViewSwitch from "@/shared/components/FilterViewSwitch.vue";
   import { computed } from "vue";
 
   import CovenantFilterRow from "@/features/roster/components/CovenantFilterRow.vue";
@@ -293,31 +271,13 @@
   }
 
   /* 图标 / 文字 切换 */
-  .view-switch {
-    display: inline-flex;
-    border: 1px solid #444;
-    border-radius: 4px;
-    overflow: hidden;
-  }
 
-  .view-btn {
-    background: #2a2a2a;
-    border: none;
-    color: #888;
-    font-size: 12px;
-    padding: 6px 8px;
-    cursor: pointer;
-    line-height: 1;
-  }
 
-  .view-btn:hover {
-    color: #ddd;
-  }
 
-  .view-btn.active {
-    background: rgba(255, 207, 0, 0.18);
-    color: #ffcf00;
-  }
+
+
+
+
 
   .collapse-btn {
     display: inline-flex;
