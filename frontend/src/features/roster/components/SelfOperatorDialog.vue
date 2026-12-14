@@ -135,7 +135,7 @@
   const emit = defineEmits(["close", "confirm", "notify"]);
 
   /** 每个阶数最多可选的干员数，文案与计数都用它插值 */
-  const maxPerTier = 2;
+  const maxPerTier = computed(() => currentVersion.value.selfPickPerTier);
 
   const candidateNames = computed(() =>
     getSelfOperatorCandidates(currentVersion.value),
@@ -207,8 +207,8 @@
     const currentTier = getSelectedTier(name);
 
     if (currentTier === "") {
-      if (selectedTierFive.value.length >= maxPerTier) {
-        emit("notify", `五阶自选干员最多只能选择 ${maxPerTier} 名`);
+      if (selectedTierFive.value.length >= maxPerTier.value) {
+        emit("notify", `五阶自选干员最多只能选择 ${maxPerTier.value} 名`);
         return;
       }
       selectedTierFive.value.push(name);
@@ -222,8 +222,8 @@
         );
         return;
       }
-      if (selectedTierSix.value.length >= maxPerTier) {
-        emit("notify", `六阶自选干员最多只能选择 ${maxPerTier} 名`);
+      if (selectedTierSix.value.length >= maxPerTier.value) {
+        emit("notify", `六阶自选干员最多只能选择 ${maxPerTier.value} 名`);
         return;
       }
       selectedTierFive.value = selectedTierFive.value.filter(

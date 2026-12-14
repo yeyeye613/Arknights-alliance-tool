@@ -88,6 +88,7 @@ export const ADDITIONAL_GROUP = "additional";
 export const GAME_VERSIONS = [
   {
     id: "mengyue-up",
+    selfPickPerTier: 2,
     label: "卫戍协议：盟约",
     shortLabel: "盟约 上",
     badge: "",
@@ -100,6 +101,7 @@ export const GAME_VERSIONS = [
   },
   {
     id: "mengyue",
+    selfPickPerTier: 2,
     label: "卫戍协议：盟约 下半",
     shortLabel: "盟约 下",
     badge: "",
@@ -112,6 +114,7 @@ export const GAME_VERSIONS = [
   },
   {
     id: "guicheng",
+    selfPickPerTier: 6,
     label: "卫戍协议·规程（更新前）",
     shortLabel: "规程·11.08",
     badge: "",
@@ -125,6 +128,7 @@ export const GAME_VERSIONS = [
   },
   {
     id: "guicheng-12-02",
+    selfPickPerTier: 6,
     label: "卫戍协议·规程（12.02 更新后）",
     shortLabel: "规程·12.02",
     badge: "NEW",
@@ -138,9 +142,6 @@ export const GAME_VERSIONS = [
     equipments: equipmentGuichengHotfix,
   },
 ];
-
-/** 每个版本每阶可带入的自选干员数（Ⅴ / Ⅵ 各以此为准） */
-export const SELF_PICK_PER_TIER = 2;
 
 /** @type {Record<string, VersionEntry>} */
 const VERSION_MAP = GAME_VERSIONS.reduce((acc, version) => {

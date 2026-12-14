@@ -1,10 +1,9 @@
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 
 import { createOperatorInstance } from "@/entities/operator";
 import { useGameVersion } from "@/features/game-version";
 import {
   DEFAULT_VERSION_ID,
-  SELF_PICK_PER_TIER,
   getGameVersion,
   getOperatorTier,
   isSelfOperatorCandidate,
@@ -20,7 +19,7 @@ import {
  *
  * 候选范围由 `data/selfOperatorPool.json` 决定：全部六星、六星原型，另加六名
  * 四星原型（只能放 Ⅴ 阶）。本版预设干员不算候选，所以同一份名单在不同版本下
- * 长度不同。Ⅴ / Ⅵ 各可带入 2 名，两份名单按版本分开存，切换版本不会互相覆盖。
+ * 长度不同。Ⅴ / Ⅵ 各按版本限额带入，两份名单按版本分开存，切换版本不会互相覆盖。
  */
 
 /** 允许自选的阶数 */
@@ -52,7 +51,7 @@ function normalize(operators, version) {
       if (fixedTier && fixedTier !== op.tier) {
         return false;
       }
-      if (perTier[op.tier] >= SELF_PICK_PER_TIER) {
+      if (perTier[op.tier] >= version.selfPickPerTier) {
         return false;
       }
       perTier[op.tier] += 1;
@@ -106,5 +105,5 @@ export function useSelfOperators() {
     { deep: true },
   );
 
-  return { selfOperators, currentVersion, maxPerTier: SELF_PICK_PER_TIER };
+  return { selfOperators, currentVersion, maxPerTier: computed(() => currentVersion.value.selfPickPerTier) };
 }
