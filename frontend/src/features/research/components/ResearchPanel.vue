@@ -394,6 +394,14 @@
             <div>
               所有目标各出至少一张<strong>{{ percent(odds.all) }}</strong>
             </div>
+            <div>累计期望张数<strong>{{ odds.expectedCount.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) }} 张</strong></div>
+            <details>
+              <summary>累计听出几张（重复出现也计数）</summary>
+              <div v-for="(chance, k) in odds.countOdds" :key="k">
+                {{ k > SHOP_SLOTS[analysisLevel - 1] ? "至少" : "恰好" }} {{ k }} 张
+                <strong>{{ percent(chance) }}</strong>
+              </div>
+            </details>
           </div>
           <p v-else class="side-note">
             {{
@@ -408,6 +416,14 @@
               miracleActive ? "奇迹本阶保底已计入。" : ""
             }}
           </p>
+          <details>
+            <summary>计算公式</summary>
+            <p>设池中剩 N 张，目标集合 T 共 M 张，一刷实际抽 n 张，D 为刷新次数。普通刷新恰出 k 张的概率为</p>
+            <p>P(X = k) = C(M, k) C(N − M, n − k) / C(N, n)</p>
+            <p>C 为组合数，不可取的组合计为 0。奇迹保底先从本阶抽一张，命中概率为本阶目标余量 / 本阶总余量。分别扣除命中或未命中的一张，再按上式计算普通栏，并按两种结果的概率加权。本阶无牌时保底栏留空。</p>
+            <p>令 G(z) = ∑ₖ P(X = k) zᵏ。D 刷累计恰出 k 张的概率是 G(z)<sup>D</sup> 中 z<sup>k</sup> 的系数，期望张数为 D ∑ₖ k P(X = k)。</p>
+            <p>令 q(S) 为一刷未出现集合 S 中任何牌的概率。至少出一张目标牌的概率为 1 − q(T)<sup>D</sup>，所有目标各出至少一张的概率为 ∑<sub>S ⊆ T</sub> (−1)<sup>|S|</sup> q(S)<sup>D</sup>。</p>
+          </details>
           <details>
             <summary>其他干员占池</summary>
             <form class="teammate-form" @submit.prevent="setTeammateCopies()">

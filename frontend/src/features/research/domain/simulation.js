@@ -87,6 +87,44 @@ export function listeningOdds(pool, level, targets, refreshes, miracle) {
     }
     return probability ** refreshes;
   }
+  const targetCopies = cards.reduce((n, card) => n + (card?.copies ?? 0), 0);
+  const exactHits = cards.reduce((n, card) => n + (card?.tier === level ? card.copies : 0), 0);
+  const guaranteedDraw = miracle && exactTotal > 0;
+  const guaranteedHit = guaranteedDraw ? exactHits / exactTotal : 0;
+  const available = total - Number(guaranteedDraw);
+  const ordinary = Math.min(slots - Number(Boolean(miracle)), available);
+  const single = Array(slots + 1).fill(0);
+  for (const firstHit of [0, 1]) {
+    let counts = [firstHit ? guaranteedHit : 1 - guaranteedHit];
+    if (!counts[0]) continue;
+    for (let drawn = 0; drawn < ordinary; drawn++) {
+      const next = Array(counts.length + 1).fill(0);
+      counts.forEach((mass, hits) => {
+        if (!mass) return;
+        const hit = (targetCopies - firstHit - hits) / (available - drawn);
+        next[hits] += mass * (1 - hit);
+        next[hits + 1] += mass * hit;
+      });
+      counts = next;
+    }
+    counts.forEach((mass, hits) => { single[firstHit + hits] += mass; });
+  }
+  // 最后一档合并超过一刷栏位数的累计张数。
+  const overflow = slots + 1;
+  function combine(left, right) {
+    const result = Array(overflow + 1).fill(0);
+    left.forEach((a, i) => right.forEach((b, j) => {
+      result[Math.min(i + j, overflow)] += a * b;
+    }));
+    const mass = result.reduce((sum, p) => sum + p, 0);
+    return result.map((p) => p / mass);
+  }
+  let countOdds = [1];
+  let block = single;
+  for (let d = refreshes; d > 0; d = Math.floor(d / 2)) {
+    if (d % 2) countOdds = combine(countOdds, block);
+    if (d > 1) block = combine(block, block);
+  }
   const any = 1 - miss(cards);
   // 容斥：扣除每一种“至少一个目标全程未出现”的情况。
   let all = 1;
@@ -104,6 +142,8 @@ export function listeningOdds(pool, level, targets, refreshes, miracle) {
   return {
     any,
     all: Math.max(0, Math.min(any, all)),
+    countOdds,
+    expectedCount: refreshes * single.reduce((sum, p, k) => sum + p * k, 0),
     individual: cards.map((card) => 1 - miss([card])),
   };
 }

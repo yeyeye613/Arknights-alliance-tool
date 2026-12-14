@@ -77,6 +77,10 @@ describe("规程终极同盟模拟", () => {
     const odds = listeningOdds(pool, 1, targets, 2, false);
     // 每刷四张抽三张；无法集齐仅当连续两刷漏掉同一目标。
     expect(odds.any).toBe(1);
+    expect(odds.countOdds).toEqual([0, 0, 0, 0, 1]);
+    expect(odds.expectedCount).toBe(4.5);
+    expect(listeningOdds(pool, 1, targets, 1, false).countOdds).toEqual([0, 0, 0.75, 0.25, 0]);
+    expect(listeningOdds(pool, 1, targets, 0, true).countOdds).toEqual([1]);
     expect(odds.all).toBeCloseTo(1 - 3 / 16);
     expect(odds.individual[0]).toBeCloseTo(15 / 16);
     const guaranteed = listeningOdds(
