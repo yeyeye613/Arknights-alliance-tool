@@ -71,8 +71,8 @@
       <div class="team-col">
         <TeamPanel
           :team="team"
-          :team-limit="teamLimit" :team-name="sourceTeam?.name" :dirty="dirty" :can-undo="previousTeam !== null"
-          @undo="undoTeam" @save-as="openSaveTeamModalWrapper" @cancel-equipment="selectedEquipment = ''"
+          :team-limit="teamLimit" :team-name="sourceTeam?.name" :dirty="dirty"
+          @cancel-equipment="selectedEquipment = ''"
           :drop-hint="hasEquipmentPool && stagedEquipments.length > 0"
           :selected-equipment="selectedEquipment"
           @update:team="team = $event"
@@ -295,20 +295,16 @@
   } = useTeamManagement(teamLimit);
 
   const sourceTeam = ref(null);
-  const previousTeam = ref(null);
+  const savedDraft = ref(null);
   const pendingLoad = ref(null);
   const dirty = computed(() => sourceTeam.value
     ? JSON.stringify(team.value) !== JSON.stringify(sourceTeam.value.team) || currentVersionId.value !== resolveTeamVersionId(sourceTeam.value)
-    : team.value.length > 0);
-  watch(team, (_, before) => { previousTeam.value = before; }, {flush: "sync"});
-  function undoTeam() {
-    team.value = previousTeam.value;
-    previousTeam.value = null;
-  }
+    : team.value.length > 0 && (savedDraft.value?.lineup !== JSON.stringify(team.value) || savedDraft.value.version !== currentVersionId.value));
   function clearCurrent() {
-    if (!team.value.length) return;
+    sourceTeam.value = null;
+    savedDraft.value = null;
     team.value = [];
-    showTempMessage("编队已清空，可撤销");
+    showTempMessage("编队已清空");
   }
 
   // 存储和分享
@@ -373,7 +369,7 @@
       showTempMessage(`已切换到「${getGameVersion(teamVersion).label}」`);
     }
     loadTeamFromManagement(savedItem);
-    previousTeam.value = null;
+    savedDraft.value = null;
     currentTab.value = TABS.POOL.key;
   };
 
@@ -412,7 +408,8 @@
   };
 
   const saveTeamWrapper = (teamData) => {
-    sourceTeam.value = saveTeam(teamData, showTempMessage, currentVersionId.value);
+    saveTeam(teamData, showTempMessage, currentVersionId.value);
+    savedDraft.value = { lineup: JSON.stringify(team.value), version: currentVersionId.value };
     if (pendingLoad.value) finishLoad(pendingLoad.value);
     closeTeamModal();
   };

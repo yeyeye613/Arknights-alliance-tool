@@ -23,14 +23,10 @@
       >
         {{ teamName ? "保存修改" : "保存编队" }}
       </button>
-      <button :disabled="!count" v-if="teamName" @click="emit('save-as')">
-        另存为
-      </button>
-      <button v-if="canUndo" @click="emit('undo')">撤销</button>
       <button
         type="button"
         class="clear-btn"
-        :disabled="!count"
+        :disabled="!count && !teamName"
         @click="emit('clear')"
       >
         清空
@@ -44,15 +40,12 @@
     /** 当前编队人数 */
     teamName: String,
     dirty: Boolean,
-    canUndo: Boolean,
     count: { type: Number, default: 0 },
     /** 当前上限 */
     limit: { type: Number, default: 8 },
   });
   const emit = defineEmits([
     "update:limit",
-    "save-as",
-    "undo",
     "save",
     "clear",
   ]);

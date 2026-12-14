@@ -5,9 +5,6 @@
       :limit="teamLimit"
       :team-name="teamName"
       :dirty="dirty"
-      :can-undo="canUndo"
-      @undo="emit('undo')"
-      @save-as="emit('save-as')"
       @update:limit="emit('update:teamLimit', $event)"
       @save="emit('save-team')"
       @clear="clearTeam"
@@ -116,7 +113,6 @@
   const props = defineProps({
     teamName: String,
     dirty: Boolean,
-    canUndo: Boolean,
     team: Array,
     teamLimit: Number,
     /** 临时装备池里有装备时，头像显示可放置提示 */
@@ -164,8 +160,6 @@
   const hasEquipments = computed(() => hasEquipmentPool(currentVersion.value));
 
   const emit = defineEmits([
-    "undo",
-    "save-as",
     "cancel-equipment",
     "update:team",
     "update:teamLimit",

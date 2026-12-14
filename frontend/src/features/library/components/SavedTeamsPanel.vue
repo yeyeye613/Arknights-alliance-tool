@@ -2,6 +2,9 @@
   <section class="panel-content">
     <div class="saved-teams-header">
       <h3>已保存编队</h3>
+      <label class="search-field"><span class="search-icon" aria-hidden="true"></span>
+        <input v-model.trim="query" class="team-search" type="search" placeholder="搜索编队" aria-label="搜索编队名称" />
+      </label>
       <div class="header-actions">
         <button
           type="button"
@@ -14,7 +17,7 @@
       </div>
     </div>
 
-    <input v-model.trim="query" class="team-search" type="search" placeholder="搜索编队" aria-label="搜索编队名称" />
+
     <div class="saved-teams-list">
       <div
         v-for="view in collectionViews"
@@ -99,7 +102,9 @@
       </div>
     </div>
     <BaseModal :show="Boolean(moving)" title="移动编队" @close="moving = null">
-      <label
+      <div class="move-form">
+        <p class="move-origin"><strong>{{ moving?.teamItem.name }}</strong><span>当前合集 · {{ moving?.fromCollectionName ?? "未归类" }}</span></p>
+      <label class="destination-field"
         >目标合集
         <select v-model="destination" :disabled="creating">
           <option :value="null">未归类</option>
@@ -113,10 +118,11 @@
         </select></label
       >
       <label><input v-model="creating" type="checkbox" />新建合集</label>
-      <input v-if="creating" v-model.trim="newName" placeholder="新合集名称" />
+      <input v-if="creating" v-model.trim="newName" placeholder="新合集名称" aria-label="新合集名称" />
+      </div>
       <template #footer
-        ><button @click="moving = null">取消</button
-        ><button
+        ><button class="move-cancel" @click="moving = null">取消</button
+        ><button class="move-confirm"
           :disabled="
             creating
               ? !newName || teamCollections.some((c) => c.name === newName)
@@ -247,21 +253,35 @@
 </script>
 
 <style scoped>
-  .team-search {
-    display: block;
-    box-sizing: border-box;
-    width: min(100%, 18rem);
-    align-self: flex-start;
-    margin: 0 auto 12px 0;
-    padding: 8px 12px;
-    color: #eee;
-    background: #202020;
-    border: 1px solid #484848;
+  .search-field {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 9rem;
+    max-width: 18rem;
+    margin-left: auto;
+    padding: 0 12px;
+    border: 1px solid #505050;
     border-radius: 6px;
-    font: inherit;
+    background: #191919;
   }
-  .team-search:focus-visible { outline: 2px solid #ffcf00; outline-offset: 1px; }
+  .search-icon { width: 10px; height: 10px; border: 1.5px solid #aaa; border-radius: 50%; position: relative; flex: none; }
+  .search-icon::after { content: ""; position: absolute; width: 6px; height: 1.5px; background: #aaa; right: -5px; bottom: -2px; transform: rotate(45deg); }
+  .team-search { width: 100%; min-width: 0; padding: 9px 0; border: 0; outline: none; color: #eee; background: transparent; font: inherit; }
+  .search-field:focus-within { border-color: #ffcf00; }
+  .move-form, .destination-field, .move-origin { display: grid; gap: 8px; }
+  .move-form { gap: 16px; }
+  .move-origin { margin: 0; padding: 0 0 12px; border-bottom: 1px solid #444; overflow-wrap: anywhere; }
+  .move-origin span { color: #aaa; font-size: 13px; }
+  .move-form select, .move-form input:not([type="checkbox"]) { width: 100%; box-sizing: border-box; padding: 10px; border-radius: 5px; border: 1px solid #555; color: #eee; background: #222; font: inherit; }
+  .move-form input[type="checkbox"] { accent-color: #ffcf00; }
+  .move-confirm, .move-cancel { padding: 8px 16px; border-radius: 5px; font: inherit; cursor: pointer; }
+  .move-cancel { background: transparent; border: 1px solid #666; color: #ddd; }
+  .move-confirm { background: #ffcf00; border: 1px solid transparent; color: #171717; font-weight: 600; }
+  .move-confirm:disabled { opacity: .45; cursor: default; }
   .saved-teams-header {
+    gap: 12px;
+    flex-wrap: wrap;
     display: flex;
     justify-content: space-between;
     align-items: center;

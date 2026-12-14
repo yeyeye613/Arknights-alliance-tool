@@ -34,7 +34,7 @@ describe("App 冒烟测试", () => {
     expect(covNames.join(" ")).toContain("炎");
     wrapper.unmount();
   });
-  it("重命名保留存档阵容，未保存草稿可撤销或保存后加载", async () => {
+  it("重命名保留存档阵容，草稿可连续新建，载入编辑更新原队", async () => {
     const key = "arknights_saved_teams";
     const stored = { name: "旧队", version: "guicheng-12-02", createTime: "旧时间", team: [{name: "拜松", equipments: ["坚守盾牌"]}] };
     localStorage.setItem(key, JSON.stringify([stored]));
@@ -43,9 +43,11 @@ describe("App 冒烟测试", () => {
     const openLibrary = async () => wrapper.findAll(".side-bar .tab-item").find(t => t.text() === "我的编队").trigger("click");
     try {
       await wrapper.find(".pool-grid .op-unit").trigger("click");
-      await click(wrapper, "清空");
-      await click(wrapper, "撤销");
-      expect(wrapper.findAll(".team-grid .op-unit")).toHaveLength(1);
+      await click(wrapper, "保存编队");
+      await wrapper.find("#teamName").setValue("首队");
+      await click(wrapper.find(".modal-content"), "保存");
+      await wrapper.findAll(".pool-grid .op-unit")[1].trigger("click");
+      expect(wrapper.findAll(".team-grid .op-unit")).toHaveLength(2);
       await openLibrary();
       await click(wrapper, "重命名");
       await wrapper.find("#teamName").setValue("新名字");
@@ -55,15 +57,17 @@ describe("App 冒烟测试", () => {
       await click(wrapper.find(".modal-content"), "保存后加载");
       await wrapper.find("#teamName").setValue("草稿");
       await click(wrapper.find(".modal-content"), "保存");
-      expect(JSON.parse(localStorage.getItem(key)).map(item => item.name)).toEqual(["新名字", "草稿"]);
+      expect(JSON.parse(localStorage.getItem(key)).map(item => item.name)).toEqual(["新名字", "首队", "草稿"]);
       expect(wrapper.find(".team-grid").text()).toContain("拜松");
       await wrapper.find(".pool-grid .op-unit").trigger("click");
       await click(wrapper, "保存修改");
       expect(JSON.parse(localStorage.getItem(key))[0].team).toHaveLength(2);
-      await click(wrapper, "另存为");
+      await click(wrapper, "清空");
+      await wrapper.find(".pool-grid .op-unit").trigger("click");
+      await click(wrapper, "保存编队");
       await wrapper.find("#teamName").setValue("变体");
       await click(wrapper.find(".modal-content"), "保存");
-      expect(JSON.parse(localStorage.getItem(key))).toHaveLength(3);
+      expect(JSON.parse(localStorage.getItem(key))).toHaveLength(4);
     } finally {
       wrapper.unmount();
       localStorage.removeItem(key);
