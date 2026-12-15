@@ -60,91 +60,102 @@ export function shopPool(
 export function listeningOdds(pool, level, targets, refreshes, miracle) {
   const slots = SHOP_SLOTS[level - 1];
   const total = pool.reduce((sum, card) => sum + card.copies, 0);
-  const exactTotal = pool
-    .filter((card) => card.tier === level)
-    .reduce((sum, card) => sum + card.copies, 0);
-  const cards = targets.map((name) => pool.find((card) => card.name === name));
-  function miss(selected) {
-    let copies = 0,
-      exactCopies = 0;
-    for (const card of selected) {
-      if (!card) continue;
-      copies += card.copies;
-      if (card.tier === level) exactCopies += card.copies;
+  const exactTotal = pool.reduce((sum, card) => sum + (card.tier === level ? card.copies : 0), 0);
+  const cards = targets.map(name => pool.find(card => card.name === name));
+  // 保底按本阶抽取。普通商店所有目标等价，只需记录已买总数。
+  const groups = cards.map(card => ({
+    copies: card?.copies ?? 0,
+    exact: miracle && card?.tier === level,
+  }));
+  const exact = groups.reduce((sum, g) => sum + (g.exact ? g.copies : 0), 0);
+  const other = groups.reduce((sum, g) => sum + (g.exact ? 0 : g.copies), 0);
+  const stride = other + 1;
+  const transitions = new Map();
+  function nextShop(key) {
+    if (transitions.has(key)) return transitions.get(key);
+    const boughtExact = Math.floor(key / stride), boughtOther = key % stride;
+    const e = exact - boughtExact, o = other - boughtOther;
+    const n = total - boughtExact - boughtOther;
+    const guaranteed = miracle && exactTotal > boughtExact;
+    const first = guaranteed ? e / (exactTotal - boughtExact) : 0;
+    // 一刷中每条路径记录抽到的本阶和其他目标数。非目标同刷也不放回。
+    let draws = new Map();
+    if (first < 1) draws.set(0, 1 - first);
+    if (first > 0) draws.set(stride, first);
+    const available = n - Number(guaranteed);
+    for (let slot = 0; slot < Math.min(slots - Number(Boolean(miracle)), available); slot++) {
+      const next = new Map();
+      for (const [hits, mass] of draws) {
+        const pe = (e - Math.floor(hits / stride)) / (available - slot);
+        const po = (o - hits % stride) / (available - slot);
+        const misses = available - slot - (e - Math.floor(hits / stride)) - (o - hits % stride);
+        for (const [delta, chance] of [[stride, pe], [1, po], [0, misses / (available - slot)]]) {
+          if (chance > 0) next.set(hits + delta, (next.get(hits + delta) ?? 0) + mass * chance);
+        }
+      }
+      draws = next;
     }
-    let probability = 1,
-      available = total,
-      ordinary = slots;
-    if (miracle) {
-      ordinary--;
-      if (exactTotal) {
-        probability = 1 - exactCopies / exactTotal;
-        available--;
+    transitions.set(key, draws);
+    return draws;
+  }
+  const singleMiss = nextShop(0).get(0) ?? 0;
+  let states = new Map([[0, 1]]);
+  for (let d = 0; d < refreshes; d++) {
+    const next = new Map();
+    for (const [key, mass] of states) {
+      for (const [delta, chance] of nextShop(key)) {
+        const weight = mass * chance;
+        if (weight === 0) continue;
+        next.set(key + delta, (next.get(key + delta) ?? 0) + weight);
       }
     }
-    for (let slot = 0; slot < Math.min(ordinary, available); slot++) {
-      probability *= Math.max(0, 1 - copies / (available - slot));
+    const stable = next.size === states.size && [...next].every(([key, p]) => states.get(key) === p);
+    states = next;
+    if (stable) break;
+  }
+
+  // 同一组内副本等概率：给定购入数，未购入指定干员的概率服从超几何分布。
+  const countOdds = [], individual = groups.map(() => 0);
+  function absence(size, omitted, bought) {
+    let probability = 1;
+    for (let i = 0; i < Math.min(bought, omitted); i++)
+      probability *= Math.max(0, 1 - Math.max(bought, omitted) / (size - i));
+    return probability;
+  }
+  const countStates = [];
+  for (const [key, weight] of states) {
+    const a = Math.floor(key / stride), b = key % stride;
+    countOdds[a + b] = (countOdds[a + b] ?? 0) + weight;
+    countStates.push({ a, b, weight });
+    groups.forEach((g, i) => {
+      individual[i] += weight * (1 - absence(g.exact ? exact : other, g.copies, g.exact ? a : b));
+    });
+  }
+  let all = 0;
+  if (groups.every(g => g.copies > 0)) {
+    function subsets(i, e, o, sign) {
+      if (i === groups.length) {
+        for (const {a, b, weight} of countStates)
+          all += sign * weight * absence(exact, e, a) * absence(other, o, b);
+        return;
+      }
+      const g = groups[i];
+      subsets(i + 1, e, o, sign);
+      subsets(i + 1, e + (g.exact ? g.copies : 0), o + (g.exact ? 0 : g.copies), -sign);
     }
-    return probability ** refreshes;
+    subsets(0, 0, 0, 1);
   }
-  const targetCopies = cards.reduce((n, card) => n + (card?.copies ?? 0), 0);
-  const exactHits = cards.reduce((n, card) => n + (card?.tier === level ? card.copies : 0), 0);
-  const guaranteedDraw = miracle && exactTotal > 0;
-  const guaranteedHit = guaranteedDraw ? exactHits / exactTotal : 0;
-  const available = total - Number(guaranteedDraw);
-  const ordinary = Math.min(slots - Number(Boolean(miracle)), available);
-  const single = Array(slots + 1).fill(0);
-  for (const firstHit of [0, 1]) {
-    let counts = [firstHit ? guaranteedHit : 1 - guaranteedHit];
-    if (!counts[0]) continue;
-    for (let drawn = 0; drawn < ordinary; drawn++) {
-      const next = Array(counts.length + 1).fill(0);
-      counts.forEach((mass, hits) => {
-        if (!mass) return;
-        const hit = (targetCopies - firstHit - hits) / (available - drawn);
-        next[hits] += mass * (1 - hit);
-        next[hits + 1] += mass * hit;
-      });
-      counts = next;
-    }
-    counts.forEach((mass, hits) => { single[firstHit + hits] += mass; });
+  const atLeast = [1];
+  let tail = 0;
+  for (let k = countOdds.length - 1; k >= 1; k--) {
+    tail += countOdds[k] ?? 0;
+    atLeast[k] = Math.min(1, tail);
   }
-  // 最后一档合并超过一刷栏位数的累计张数。
-  const overflow = slots + 1;
-  function combine(left, right) {
-    const result = Array(overflow + 1).fill(0);
-    left.forEach((a, i) => right.forEach((b, j) => {
-      result[Math.min(i + j, overflow)] += a * b;
-    }));
-    const mass = result.reduce((sum, p) => sum + p, 0);
-    return result.map((p) => p / mass);
-  }
-  let countOdds = [1];
-  let block = single;
-  for (let d = refreshes; d > 0; d = Math.floor(d / 2)) {
-    if (d % 2) countOdds = combine(countOdds, block);
-    if (d > 1) block = combine(block, block);
-  }
-  const any = 1 - miss(cards);
-  // 容斥：扣除每一种“至少一个目标全程未出现”的情况。
-  let all = 1;
-  function subsets(start, selected, sign) {
-    for (let i = start; i < cards.length; i++) {
-      selected.push(cards[i]);
-      all += sign * miss(selected);
-      subsets(i + 1, selected, -sign);
-      selected.pop();
-    }
-  }
-  if (refreshes && cards.every(Boolean) && cards.length <= slots * refreshes)
-    subsets(0, [], -1);
-  else all = 0;
+  const any = atLeast[1] ?? 0;
   return {
-    any,
-    all: Math.max(0, Math.min(any, all)),
-    countOdds,
-    expectedCount: refreshes * single.reduce((sum, p, k) => sum + p * k, 0),
-    individual: cards.map((card) => 1 - miss([card])),
+    any, all: Math.max(0, Math.min(any, all)), individual, countOdds, atLeast,
+    singleMiss, total, targetCopies: exact + other, exactTotal, exactHits: exact,
+    expectedCount: countOdds.reduce((sum, p, k) => sum + p * k, 0),
   };
 }
 

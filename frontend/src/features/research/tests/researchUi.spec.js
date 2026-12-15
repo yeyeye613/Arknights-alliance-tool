@@ -267,9 +267,10 @@ describe("规程对局操作", () => {
     await wrapper.find('[aria-label="A 队友占池"]').setValue(2);
     expect(wrapper.find(".listen-row small").text()).not.toBe(before);
     await wrapper.find('[aria-label="D 几次"]').setValue(0);
+    await wrapper.find('[aria-label="自定义至少购入张数"]').setValue(0);
     expect(
       wrapper.findAll(".odds-results strong").map((node) => node.text()),
-    ).toEqual(["0%", "0%", "0 张", "100%"]);
+    ).toEqual(["0%", "0%", "100%"]);
     await wrapper.find('[aria-label="移除听牌 A"]').trigger("click");
     expect(wrapper.find(".teammate-list").text()).toContain("×2");
   });

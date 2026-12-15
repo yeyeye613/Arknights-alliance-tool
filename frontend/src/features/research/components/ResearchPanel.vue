@@ -388,20 +388,19 @@
             </button>
           </div>
           <div v-if="odds" class="odds-results" aria-live="polite">
-            <div>
-              至少出一张目标牌<strong>{{ percent(odds.any) }}</strong>
+            <h4>{{ refreshCount }} 刷累计购入</h4>
+            <div class="count-grid">
+              <div v-for="k in [1, 3]" :key="k"><span>至少 {{ k }} 张</span><strong>{{ percent(odds.atLeast[k] ?? 0) }}</strong></div>
             </div>
-            <div>
-              所有目标各出至少一张<strong>{{ percent(odds.all) }}</strong>
-            </div>
-            <div>累计期望张数<strong>{{ odds.expectedCount.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) }} 张</strong></div>
-            <details>
-              <summary>累计听出几张（重复出现也计数）</summary>
-              <div v-for="(chance, k) in odds.countOdds" :key="k">
-                {{ k > SHOP_SLOTS[analysisLevel - 1] ? "至少" : "恰好" }} {{ k }} 张
-                <strong>{{ percent(chance) }}</strong>
-              </div>
-            </details>
+            <label class="custom-count">至少买到
+              <input v-model.number="customCount" type="number" min="0" step="1" placeholder="张数" aria-label="自定义至少购入张数" /> 张
+              <strong>{{ validCount ? percent(odds.atLeast[customCount] ?? 0) : "—" }}</strong>
+            </label>
+            <small v-if="customCount !== '' && !validCount">请输入非负整数</small>
+            <dl class="odds-totals">
+              <div v-if="targets.length > 1"><dt>每位目标都命中</dt><dd>{{ percent(odds.all) }}</dd></div>
+              <div><dt>平均购入张数</dt><dd>{{ odds.expectedCount.toLocaleString("zh-CN", { maximumFractionDigits: 2 }) }} 张</dd></div>
+            </dl>
           </div>
           <p v-else class="side-note">
             {{
@@ -410,19 +409,20 @@
                 : "选择想听的干员后查看概率。"
             }}
           </p>
-          <p class="side-note">
-            从下一次主动刷新起累计，假设途中不购牌。每刷
-            {{ SHOP_SLOTS[analysisLevel - 1] }} 个干员栏，按剩余副本数抽取。{{
-              miracleActive ? "奇迹本阶保底已计入。" : ""
-            }}
-          </p>
-          <details>
-            <summary>计算公式</summary>
-            <p>设池中剩 N 张，目标集合 T 共 M 张，一刷实际抽 n 张，D 为刷新次数。普通刷新恰出 k 张的概率为</p>
-            <p>P(X = k) = C(M, k) C(N − M, n − k) / C(N, n)</p>
-            <p>C 为组合数，不可取的组合计为 0。奇迹保底先从本阶抽一张，命中概率为本阶目标余量 / 本阶总余量。分别扣除命中或未命中的一张，再按上式计算普通栏，并按两种结果的概率加权。本阶无牌时保底栏留空。</p>
-            <p>令 G(z) = ∑ₖ P(X = k) zᵏ。D 刷累计恰出 k 张的概率是 G(z)<sup>D</sup> 中 z<sup>k</sup> 的系数，期望张数为 D ∑ₖ k P(X = k)。</p>
-            <p>令 q(S) 为一刷未出现集合 S 中任何牌的概率。至少出一张目标牌的概率为 1 − q(T)<sup>D</sup>，所有目标各出至少一张的概率为 ∑<sub>S ⊆ T</sub> (−1)<sup>|S|</sup> q(S)<sup>D</sup>。</p>
+          <details class="pool-math">
+            <summary>牌库与计算公式</summary>
+            <table>
+              <thead><tr><th>阶数</th><th>每位初始</th><th>当前可抽</th></tr></thead>
+              <tbody><tr v-for="(copies, i) in tierPool" :key="i"><th>{{ TIERS[i] }}</th><td>{{ TIER_COPIES[i] }} 张</td><td>{{ copies }} 张</td></tr></tbody>
+            </table>
+            <p>当前商店牌库 <b>{{ tierPool.reduce((sum, n) => sum + n, 0) }} 张</b>，每刷 {{ SHOP_SLOTS[analysisLevel - 1] }} 栏。已扣除己方和队友持有的副本。</p>
+            <template v-if="odds">
+              <p>首刷至少买到一张 = 1 − 整刷都没出目标<br/><b>1 − {{ percent(odds.singleMiss) }} ≈ {{ percent(1 - odds.singleMiss) }}</b></p>
+              <p v-if="!miracleActive">本刷有 {{ odds.targetCopies }} 张目标。从 {{ odds.total }} 张中抽 {{ Math.min(SHOP_SLOTS[analysisLevel - 1], odds.total) }} 张，全空概率 = C({{ odds.total - odds.targetCopies }}, {{ Math.min(SHOP_SLOTS[analysisLevel - 1], odds.total) }}) ÷ C({{ odds.total }}, {{ Math.min(SHOP_SLOTS[analysisLevel - 1], odds.total) }})。C 表示组合数。</p>
+              <p v-else>奇迹先从本阶 {{ odds.exactTotal }} 张中抽一张（其中目标 {{ odds.exactHits }} 张），再从剩余牌库抽普通栏。本阶无牌时保底栏留空。</p>
+              <p>{{ refreshCount }} 刷至少买到三张 = 1 − 买到 0、1、2 张的概率之和<br/><b>1 − ({{ [0, 1, 2].map(k => percent(odds.countOdds[k] ?? 0)).join(" + ") }}) ≈ {{ percent(odds.atLeast[3] ?? 0) }}</b></p>
+            </template>
+            <p>假设资金充足，刷到所选目标就全部买下。每买一张，下一刷的目标余量和牌库总量各减一；未买的牌归池。</p>
           </details>
           <details>
             <summary>其他干员占池</summary>
@@ -564,6 +564,7 @@
     remainingCopies,
     shopPool,
     listeningOdds,
+    TIER_COPIES,
     SHOP_SLOTS,
     TIERS,
   } from "@/features/research/domain/simulation.js";
@@ -718,6 +719,13 @@
         );
       }),
   );
+  const customCount = ref("");
+  const validCount = computed(() => Number.isSafeInteger(customCount.value) && customCount.value >= 0);
+  const tierPool = computed(() => {
+    const totals = Array(analysisLevel.value).fill(0);
+    for (const card of pool.value) totals[card.tier - 1] += card.copies;
+    return totals;
+  });
   const odds = computed(() =>
     targets.value.length &&
     Number.isSafeInteger(refreshCount.value) &&
@@ -1389,8 +1397,7 @@
     font-size: 11px;
   }
   .odds-inputs,
-  .listen-row,
-  .odds-results > div {
+  .listen-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -1417,14 +1424,25 @@
   .listen-row small {
     color: #a6b5bf;
   }
-  .odds-results {
-    padding: 2px 10px;
-    background: #203431;
-    border-radius: 4px;
-  }
-  .odds-results strong {
-    color: #a3e3d1;
-  }
+  .odds-results { margin: 14px 0; padding: 14px; border: 1px solid #40505b; border-radius: 8px; background: #1d2931; font-variant-numeric: tabular-nums; }
+  .odds-results h4 { margin: 0 0 12px; color: #e4edf3; font-size: 14px; }
+  .count-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .count-grid > div { display: grid; gap: 4px; padding: 10px; background: #283a41; border-radius: 5px; }
+  .count-grid span, .odds-totals dt { color: #bfccd2; font-size: 12px; }
+  .count-grid strong { color: #a3e3d1; font-size: 20px; }
+  .custom-count, .odds-totals div { display: flex; align-items: center; gap: 8px; }
+  .custom-count { margin: 12px 0; font-size: 13px; }
+  .custom-count input { width: 5em; min-width: 0; }
+  .custom-count strong, .odds-totals dd { margin-left: auto; }
+  .odds-totals { border-top: 1px solid #40505b; margin: 0; padding-top: 8px; }
+  .odds-totals div { padding: 3px 0; }
+  .odds-totals dd { font-size: 13px; }
+  .pool-math { font-size: 13px; color: #c3cfd5; }
+  .pool-math summary { cursor: pointer; color: #e4edf3; }
+  .pool-math table { width: 100%; border-collapse: collapse; margin: 10px 0; font-variant-numeric: tabular-nums; }
+  .pool-math th, .pool-math td { text-align: right; padding: 5px 4px; border-bottom: 1px solid #40505b; }
+  .pool-math th:first-child { text-align: left; }
+  .pool-math p { margin: 9px 0; line-height: 1.55; }
   .reward-dialog {
     width: min(520px, 95vw);
     max-width: none;

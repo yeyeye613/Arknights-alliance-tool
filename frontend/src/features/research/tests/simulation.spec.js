@@ -75,14 +75,19 @@ describe("规程终极同盟模拟", () => {
     }));
     const targets = ["A", "B", "C"];
     const odds = listeningOdds(pool, 1, targets, 2, false);
-    // 每刷四张抽三张；无法集齐仅当连续两刷漏掉同一目标。
+    // 首刷买二或三张；若买二张，第二刷池中仅余目标和一张非目标。
     expect(odds.any).toBe(1);
-    expect(odds.countOdds).toEqual([0, 0, 0, 0, 1]);
-    expect(odds.expectedCount).toBe(4.5);
-    expect(listeningOdds(pool, 1, targets, 1, false).countOdds).toEqual([0, 0, 0.75, 0.25, 0]);
+    expect(odds.countOdds[3]).toBe(1);
+    expect(odds.atLeast).toEqual([1, 1, 1, 1]);
+    const four = listeningOdds([{ name: "A", copies: 4, tier: 2 }], 2, ["A"], 1, false);
+    expect(four.atLeast[3]).toBe(1);
+    expect(four.countOdds[3] ?? 0).toBe(0);
+    expect(odds.expectedCount).toBe(3);
+    expect(odds.countOdds[5] ?? 0).toBe(0);
+    expect(listeningOdds(pool, 1, targets, 1, false).countOdds[2]).toBe(0.75);
     expect(listeningOdds(pool, 1, targets, 0, true).countOdds).toEqual([1]);
-    expect(odds.all).toBeCloseTo(1 - 3 / 16);
-    expect(odds.individual[0]).toBeCloseTo(15 / 16);
+    expect(odds.all).toBeCloseTo(1);
+    expect(odds.individual[0]).toBeCloseTo(1);
     const guaranteed = listeningOdds(
       [...pool, { name: "E", copies: 2, tier: 1 }],
       2,
