@@ -275,6 +275,26 @@ describe("规程对局操作", () => {
     expect(wrapper.find(".teammate-list").text()).toContain("×2");
   });
 
+  it("随机 Ban 各选五项，手动解除后按组提示缺额", async () => {
+    const wrapper = setup();
+    const covenants = Object.fromEntries(["core", "additional"].flatMap(group =>
+      Array.from({ length: 7 }, (_, i) => [group + i, { group }]),
+    ));
+    await wrapper.setProps({ covenants });
+    await wrapper.find("#research-tab-probability").trigger("click");
+    expect(wrapper.find(".ban-note").text()).toContain("阵营还差 5 个");
+    await wrapper.find(".ban-controls button").trigger("click");
+    expect(wrapper.find(".ban-controls").text()).toContain("阵营 5/5 · 盟约 5/5");
+    expect(wrapper.find(".ban-note").exists()).toBe(false);
+    await wrapper.find('.target-filters [title="core0"]').trigger("click");
+    expect(wrapper.find(".ban-note").text()).toContain("阵营还差 1 个");
+    vi.mocked(Math.random).mockReturnValue(0.99);
+    await wrapper.find(".ban-controls button").trigger("click");
+    expect(wrapper.find(".ban-note").exists()).toBe(false);
+    expect(wrapper.find(".target-summary").text()).toContain("Ban core6");
+    expect(wrapper.find(".target-summary").text()).not.toContain("Ban additional0");
+  });
+
   it("Ban 阵营移除目标、商店副本和队友占池，解禁后重新入池", async () => {
     const wrapper = setup();
     await wrapper.setProps({ operators: { A: { tier: "Ⅰ", covenants: ["炎"] }, B: { tier: "Ⅰ" } } });

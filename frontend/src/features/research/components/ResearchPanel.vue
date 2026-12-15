@@ -332,6 +332,10 @@
                 aria-label="D 几次"
             /></label>
           </div>
+          <div class="ban-controls">
+            <button type="button" @click="randomizeBans">随机 Ban</button>
+            <span>阵营 {{ banCounts.core }}/{{ BAN_PER_GROUP }} · 盟约 {{ banCounts.additional }}/{{ BAN_PER_GROUP }}</span>
+          </div>
           <details class="target-picker">
             <summary>筛选听牌干员（{{ targets.length }}/8）</summary>
             <input
@@ -388,6 +392,9 @@
               ×
             </button>
           </div>
+          <small v-if="banCounts.core < BAN_PER_GROUP || banCounts.additional < BAN_PER_GROUP" class="ban-note">
+            Ban 数量不足：阵营还差 {{ Math.max(0, BAN_PER_GROUP - banCounts.core) }} 个，盟约还差 {{ Math.max(0, BAN_PER_GROUP - banCounts.additional) }} 个。概率按当前牌库计算。
+          </small>
           <div v-if="odds" class="odds-results" aria-live="polite">
             <h4>{{ refreshCount }} 刷累计购入</h4>
             <div class="count-grid">
@@ -700,6 +707,25 @@
   const targetQuery = ref("");
   const targetTier = ref("");
   const targetGroups = ref({ core: "", additional: "" });
+  const BAN_PER_GROUP = 5;
+  const banCounts = computed(() => {
+    const counts = { core: 0, additional: 0 };
+    for (const name of targetBans.value) counts[props.covenants[name].group]++;
+    return counts;
+  });
+  function randomizeBans() {
+    const bans = [];
+    for (const { id } of settlementGroups) {
+      const candidates = [...getCovenantsByGroup(props, id)];
+      const count = Math.min(BAN_PER_GROUP, candidates.length);
+      for (let i = 0; i < count; i++) {
+        const index = Math.floor(Math.random() * candidates.length);
+        bans.push(candidates.splice(index, 1)[0]);
+      }
+      if (bans.includes(targetGroups.value[id])) targetGroups.value[id] = "";
+    }
+    targetBans.value = bans;
+  }
   function toggleTargetGroup(group, name) {
     const next = cycleCovenantFilter(targetGroups.value[group], targetBans.value, name);
     targetGroups.value[group] = next.selected;
@@ -1435,6 +1461,9 @@
   .listen-row small {
     color: #a6b5bf;
   }
+  .ban-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+  .ban-controls span, .ban-note { font-size: 12px; color: #bdc9cf; }
+  .ban-note { display: block; margin: 10px 0; line-height: 1.5; }
   .odds-results { margin: 14px 0; padding: 14px; border: 1px solid #40505b; border-radius: 8px; background: #1d2931; font-variant-numeric: tabular-nums; }
   .odds-results h4 { margin: 0 0 12px; color: #e4edf3; font-size: 14px; }
   .count-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
