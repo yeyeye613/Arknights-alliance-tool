@@ -275,6 +275,25 @@ describe("规程对局操作", () => {
     expect(wrapper.find(".teammate-list").text()).toContain("×2");
   });
 
+  it("Ban 阵营移除目标、商店副本和队友占池，解禁后重新入池", async () => {
+    const wrapper = setup();
+    await wrapper.setProps({ operators: { A: { tier: "Ⅰ", covenants: ["炎"] }, B: { tier: "Ⅰ" } } });
+    await wrapper.find("#research-tab-probability").trigger("click");
+    await wrapper.find(".target-matches button").trigger("click");
+    await wrapper.find('[aria-label="A 队友占池"]').setValue(2);
+    const faction = wrapper.find('.target-filters [title="炎"]');
+    await faction.trigger("click");
+    expect(wrapper.find(".pool-math").text()).toContain("46 张");
+    await faction.trigger("click");
+    expect(wrapper.find(".pool-math").text()).toContain("24 张");
+    expect(wrapper.findAll(".listen-row")).toHaveLength(0);
+    expect(wrapper.find(".teammate-list").text()).toBe("");
+    expect(wrapper.findAll(".teammate-form option").map(item => item.text())).toEqual(["B"]);
+    expect(wrapper.findAll(".operator-card.empty")).toHaveLength(3);
+    await faction.trigger("click");
+    expect(wrapper.find(".pool-math").text()).toContain("48 张");
+  });
+
   it("装备包可选干员穿戴和卸下，地图上的出售角标不会触发拖动", async () => {
     const wrapper = setup();
     await wrapper.find(".operator-card").trigger("click");

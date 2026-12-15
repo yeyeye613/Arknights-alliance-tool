@@ -362,6 +362,7 @@
               <span v-if="!availableTargets.length">无匹配干员</span>
             </div>
           </details>
+          <small v-if="targetBans.length" class="side-note">已 Ban：{{ targetBans.join("、") }}</small>
           <div v-for="(name, index) in targets" :key="name" class="listen-row">
             <div>
               <strong>{{ name }}</strong><small
@@ -426,7 +427,8 @@
           </details>
           <details>
             <summary>其他干员占池</summary>
-            <form class="teammate-form" @submit.prevent="setTeammateCopies()">
+            <p v-if="!operatorNames.length" class="side-note">当前无可录入占池的干员。</p>
+            <form v-else class="teammate-form" @submit.prevent="setTeammateCopies()">
               <label
                 >干员<select v-model="teammateName">
                   <option v-for="name in operatorNames" :key="name">
@@ -444,7 +446,7 @@
               /></label>
               <button type="submit">更新占池</button>
             </form>
-            <p class="pool-count">
+            <p v-if="teammateName" class="pool-count">
               公共池余量
               <strong>{{
                 remainingCopies(
@@ -580,6 +582,13 @@
     banStrategy: { type: String, default: "core" },
     covenants: { type: Object, default: () => ({}) },
   });
+  const targetBans = ref([]);
+  const targetBanState = computed(() => ({banned:targetBans.value, coreCovenants:getCovenantsByGroup(props,"core"), strategy:props.banStrategy}));
+  const eligibleOperators = computed(() => Object.fromEntries(
+    Object.entries(props.operators).filter(([, op]) =>
+      !isBannedByCovenants(op.covenants || [], targetBanState.value),
+    ),
+  ));
   const {
     finished,
     layers,
@@ -629,6 +638,7 @@
     toRef(props, "operators"),
     toRef(props, "equipments"),
     toRef(props, "covenants"),
+    eligibleOperators,
   );
   const equipmentDialog = ref(null);
   const equipmentTargetId = ref(null);
@@ -668,7 +678,7 @@
     { id: "probability", label: "听牌概率" },
   ];
   const sidebarTab = ref("history");
-  const operatorNames = computed(() => Object.keys(props.operators));
+  const operatorNames = computed(() => Object.keys(eligibleOperators.value));
   const teammateEntries = computed(() =>
     Object.entries(teammateCopies.value).filter(([, count]) => count > 0),
   );
@@ -676,9 +686,12 @@
   const analysisLevel = computed(() => previewLevel.value || level.value);
   const refreshCount = ref(1);
   const targets = ref([]);
+  watch(eligibleOperators, allowed => {
+    targets.value = targets.value.filter(name => name in allowed);
+  });
   const pool = computed(() =>
     shopPool(
-      props.operators,
+      eligibleOperators.value,
       units.value,
       teammateCopies.value,
       analysisLevel.value,
@@ -687,7 +700,6 @@
   const targetQuery = ref("");
   const targetTier = ref("");
   const targetGroups = ref({ core: "", additional: "" });
-  const targetBans = ref([]);
   function toggleTargetGroup(group, name) {
     const next = cycleCovenantFilter(targetGroups.value[group], targetBans.value, name);
     targetGroups.value[group] = next.selected;
@@ -699,20 +711,19 @@
     targetGroups.value = {core:"", additional:""};
     targetBans.value = [];
   }
-  const targetBanState = computed(() => ({banned:targetBans.value, coreCovenants:getCovenantsByGroup(props,"core"), strategy:props.banStrategy}));
+
   watch(analysisLevel, () => {
     if (!TIERS.slice(0, analysisLevel.value).includes(targetTier.value))
       targetTier.value = "";
   });
   const availableTargets = computed(() =>
-    shopPool(props.operators, [], {}, analysisLevel.value)
+    shopPool(eligibleOperators.value, [], {}, analysisLevel.value)
       .map((card) => card.name)
       .filter((name) => {
         const operator = props.operators[name];
         return (
           name.toLowerCase().includes(targetQuery.value.toLowerCase()) &&
           (!targetTier.value || operator.tier === targetTier.value) &&
-          !isBannedByCovenants(operator.covenants || [], targetBanState.value) &&
           Object.values(targetGroups.value).every(
             (group) => !group || operator.covenants?.includes(group),
           )

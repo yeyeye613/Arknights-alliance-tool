@@ -27,7 +27,7 @@ import {
   upgradeCost,
 } from "@/features/research/domain/simulation.js";
 
-export function useSimulation(operators, equipments, covenants = ref({})) {
+export function useSimulation(operators, equipments, covenants = ref({}), eligibleOperators = operators) {
   const round = ref(1),
     level = ref(1),
     roundsSinceUpgrade = ref(0);
@@ -82,7 +82,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
   const refreshPrice = computed(() => (freeRefreshes.value > 0 ? 0 : 1));
   const extraIncome = ref(0),
     teammateCopies = ref({});
-  const teammateName = ref(Object.keys(operators.value)[0]),
+  const teammateName = ref(Object.keys(eligibleOperators.value)[0]),
     teammateAmount = ref(0);
   const history = ref([]),
     message = ref("购买干员后，拖入亮起的部署格；也可点选干员再点格子。");
@@ -237,7 +237,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     level.value === 6 ? 0 : upgradeCost(level.value, roundsSinceUpgrade.value),
   );
   const maxCopies = computed(
-    () => TIER_COPIES[operatorTier(operators.value, teammateName.value) - 1],
+    () => teammateName.value ? TIER_COPIES[operatorTier(operators.value, teammateName.value) - 1] : 0,
   );
   function notify(text) {
     message.value = text;
@@ -292,7 +292,7 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
   }
   function refill(retained = [], retainedEquipment = null) {
     shop.value = drawShop(
-      operators.value,
+      eligibleOperators.value,
       units.value,
       teammateCopies.value,
       level.value,
@@ -321,6 +321,14 @@ export function useSimulation(operators, equipments, covenants = ref({})) {
     record(`额外收入 +${extraIncome.value} · 当前资金 ${money.value}`);
     extraIncome.value = 0;
   }
+  watch(eligibleOperators, allowed => {
+    shop.value = shop.value.map(name => name && name in allowed ? name : null);
+    teammateCopies.value = Object.fromEntries(
+      Object.entries(teammateCopies.value).filter(([name]) => name in allowed),
+    );
+    if (!(teammateName.value in allowed))
+      teammateName.value = Object.keys(allowed)[0];
+  });
   watch(teammateName, (name) => {
     teammateAmount.value = teammateCopies.value[name] || 0;
   });
