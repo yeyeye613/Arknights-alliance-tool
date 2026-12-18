@@ -92,7 +92,6 @@
   import { getOperatorCovenants, getOperatorTraits } from "@/data/versions.js";
   import { useGameVersion } from "@/features/game-version";
   import { usePoolFilters } from "@/features/roster/composables/usePoolFilters.js";
-  import { useSelfOperators } from "@/features/roster/composables/useSelfOperators.js";
   import { filterOperators, resolveTier } from "@/features/roster/domain/filterOperators";
   import {
     hideTraitTooltip,
@@ -136,7 +135,7 @@
   });
 
   const showAddOpModal = ref(false);
-  const { selfOperators } = useSelfOperators();
+  const selfOperators = defineModel("selfOperators", { type: Array, default: () => [] });
 
   // 布局：单列才出现折叠条，与样式里的媒体查询同源
   const { isNarrow: isMobile } = useNarrowViewport();

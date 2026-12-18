@@ -13,3 +13,5 @@ export {
 export { default as CovenantFilterRow } from "./components/CovenantFilterRow.vue";
 export { cycleCovenantFilter } from "./domain/cycleCovenantFilter.js";
 export { isBannedByCovenants } from "./domain/filterOperators";
+
+export { useSelfOperators } from "./composables/useSelfOperators.js";

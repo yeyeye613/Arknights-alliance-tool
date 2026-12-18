@@ -285,6 +285,10 @@ describe("运营特质与装备", () => {
     sim.refresh();
     expect(sim.freeRefreshes.value).toBe(0);
     expect(sim.money.value).toBe(0);
+    expect(sim.history.value.slice(-2).map(entry => entry.draw)).toMatchObject([
+      { source: "paid", level: 1, miracle: true },
+      { source: "free", level: 1, miracle: true },
+    ]);
     sim.miracle.value = 0;
     sim.sell(20);
     expect(sim.miracleChance.value).toBe(0);

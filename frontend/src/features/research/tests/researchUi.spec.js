@@ -40,6 +40,7 @@ afterEach(() => {
   wrappers.splice(0).forEach((wrapper) => wrapper.unmount());
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  localStorage.clear();
 });
 
 describe("规程对局操作", () => {
@@ -58,6 +59,7 @@ describe("规程对局操作", () => {
     await wrapper.find(".freeze-button").trigger("click");
     await wrapper.find(".next-round").trigger("click");
     expect(wrapper.find(".equipment-card").text()).toContain("盾牌");
+    expect(wrapper.find(".timeline-stats tbody tr").findAll("td").map(td => td.text())).toEqual(["0（0）", "2", "3"]);
     await wrapper.find(".upgrade-button").trigger("click");
     vi.mocked(Math.random).mockReturnValue(0.99);
     await wrapper.find(".freeze-button").trigger("click");
@@ -309,9 +311,73 @@ describe("规程对局操作", () => {
     expect(wrapper.findAll(".listen-row")).toHaveLength(0);
     expect(wrapper.find(".teammate-list").text()).toBe("");
     expect(wrapper.findAll(".teammate-form option").map(item => item.text())).toEqual(["B"]);
-    expect(wrapper.findAll(".operator-card.empty")).toHaveLength(3);
+    expect(wrapper.findAll(".operator-card .card-caption strong").map(item => item.text())).toEqual(["B", "B", "B"]);
     await faction.trigger("click");
     expect(wrapper.find(".pool-math").text()).toContain("48 张");
+  });
+
+  it("存档保留各阶 D 数、所见张数和队友占池配置，按回合带入概率", async () => {
+    const wrapper = setup();
+    await wrapper.find("#extra-income").setValue(10);
+    await wrapper.find(".income-form").trigger("submit");
+    await wrapper.find(".refresh-button").trigger("click");
+    await wrapper.find(".refresh-button").trigger("click");
+    await wrapper.find(".upgrade-button").trigger("click");
+    await wrapper.find(".refresh-button").trigger("click");
+    await wrapper.find("#research-tab-probability").trigger("click");
+    await wrapper.findAll(".target-matches button")[0].trigger("click");
+    await wrapper.find('[aria-label="A 队友占池"]').setValue(1);
+    await wrapper.find('[aria-label="A 队友占池"]').setValue(2);
+    await wrapper.find(".next-round").trigger("click");
+    await wrapper.find(".refresh-button").trigger("click");
+    await wrapper.find("#research-tab-history").trigger("click");
+    expect(wrapper.find(".history").text()).not.toContain("已录入队友持有");
+    await wrapper.get(".timeline-controls button").trigger("click");
+    const reopened = setup();
+    const selects = () => reopened.findAll(".timeline-controls select");
+    await selects()[0].setValue(0);
+    await selects()[1].setValue(1);
+    const row = (index) => reopened.findAll(".timeline-stats tbody tr")[index].findAll("td").map(td => td.text());
+    expect(row(0)).toEqual(["2（0）", "1", "9"]);
+    expect(row(1)).toEqual(["1（0）", "0", "4"]);
+    expect(reopened.findAll(".history h3").map(h3 => h3.text())).toEqual(["第 1 回合"]);
+    await reopened.findAll('#research-pane-history > button')[0].trigger("click");
+    await reopened.findAll(".target-matches button")[0].trigger("click");
+    expect(reopened.find(".odds-results h4").text()).toBe("3 刷累计购入");
+    expect(reopened.find('[aria-label="A 队友占池"]').element.value).toBe("2");
+    expect(reopened.find(".odds-results").text()).toContain("模拟估算");
+  });
+
+  it("开局免 Ban 项不参与抽取，实际 Ban 位和本局自选干员随记录恢复", async () => {
+    const wrapper = setup();
+    await wrapper.setProps({
+      selfCandidates: ["新A", "新B", "新C"].map(name => ({ name, tier: "Ⅴ", covenants: ["独行"] })),
+      covenants: Object.fromEntries([
+        ...["core", "additional"].flatMap(group => Array.from({ length: 5 }, (_, i) => [group + i, { group }])),
+        ...["绝技", "投资人", "独行", "协防干员"].map(name => [name, { group: "additional" }]),
+      ]),
+    });
+    await wrapper.find("#research-tab-opening").trigger("click");
+    const fieldsets = wrapper.findAll("fieldset");
+    expect(fieldsets.flatMap(group => group.findAll("input"))).toHaveLength(10);
+    const self = wrapper.findAll("#research-pane-opening details input");
+    await self[0].setValue(true);
+    await self[1].setValue(true);
+    expect(self[2].element.disabled).toBe(true);
+    await wrapper.find(".ban-controls button").trigger("click");
+    expect(fieldsets.flatMap(group => group.findAll("input")).every(box => box.element.checked)).toBe(true);
+    await wrapper.find(".refresh-button").trigger("click");
+    expect(wrapper.find(".ban-controls button").element.disabled).toBe(true);
+    await wrapper.setProps({ selfCandidates: [] });
+    await wrapper.find("#research-tab-history").trigger("click");
+    await wrapper.get(".timeline-controls button").trigger("click");
+    const saved = JSON.parse(localStorage.getItem("arknights_research_archives_guicheng"))[0];
+    expect(saved.bans).toHaveLength(10);
+    expect(Object.keys(saved.operators)).toEqual(["A", "B", "新A", "新B"]);
+    const reopened = setup();
+    await reopened.find(".timeline-controls select").setValue(0);
+    await reopened.find('#research-pane-history > button').trigger("click");
+    expect(reopened.find("#research-pane-probability").text()).toContain("已 Ban：core0、core1");
   });
 
   it("装备包可选干员穿戴和卸下，地图上的出售角标不会触发拖动", async () => {

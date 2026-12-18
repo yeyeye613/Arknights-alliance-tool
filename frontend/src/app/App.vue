@@ -21,7 +21,7 @@
       <div class="tab-list">
         <div v-for="tab in visibleTabs" :key="tab.key" class="tab-item" :class="{ active: currentTab === tab.key }" @click="currentTab = tab.key">{{ tab.label }}</div>
       </div>
-      <ResearchPanel :key="currentVersionId" :operators="currentVersion.operators" :equipments="currentVersion.equipments" :covenants="currentVersion.covenants" :ban-strategy="currentVersion.banStrategy" />
+      <ResearchPanel :key="currentVersionId" :version-id="currentVersionId" :self-candidates="researchSelfCandidates" :operators="currentVersion.operators" :equipments="currentVersion.equipments" :covenants="currentVersion.covenants" :ban-strategy="currentVersion.banStrategy" />
     </main>
     <main v-show="currentTab !== TABS.RESEARCH.key" class="container">
       <div class="side-bar">
@@ -39,6 +39,7 @@
         </div>
 
         <PoolPanel
+          v-model:self-operators="selfOperators"
           v-if="isPoolTab"
           @add-to-team="handleAddToTeam"
           @notify="showTempMessage"
@@ -182,7 +183,7 @@
     SavedTeamsPanel,
     useTeamStorage,
   } from "@/features/library";
-  import { PoolPanel, TraitTooltip } from "@/features/roster";
+  import { PoolPanel, TraitTooltip, useSelfOperators } from "@/features/roster";
   import { ResearchPanel } from "@/features/research";
   import {
     ImportDialog,
@@ -192,13 +193,19 @@
   } from "@/features/sharing";
   import { useTeamDialog } from "@/app/useTeamDialog.js";
   import { useToast } from "@/app/useToast.js";
-  import { getGameVersion } from "@/data/versions.js";
+  import { getGameVersion, getOperatorCovenants, getOperatorTraits } from "@/data/versions.js";
   import BaseModal from "@/shared/components/BaseModal.vue";
   import PwaUpdatePrompt from "@/shared/components/PwaUpdatePrompt.vue";
   import { useFinePointer } from "@/shared/composables/useFinePointer.js";
 
   // 游戏版本
   const { currentVersion, currentVersionId, setVersion } = useGameVersion();
+  const { selfOperators } = useSelfOperators();
+  const researchSelfCandidates = computed(() => selfOperators.value.map(({ name, tier }) => ({
+    name, tier,
+    covenants: getOperatorCovenants(name, currentVersion.value),
+    traits: getOperatorTraits(name, currentVersion.value),
+  })));
 
   // 标签页常量
   const TABS = {

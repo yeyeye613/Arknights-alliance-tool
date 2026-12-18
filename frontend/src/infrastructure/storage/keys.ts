@@ -13,6 +13,8 @@ export const STORAGE_KEYS = {
   savedTeams: "arknights_saved_teams",
   /** 合集列表（含编队，不含 expanded） */
   teamCollections: "arknights_team_collections",
+  /** 策略轴存档前缀，后接版本 id */
+  researchArchives: "arknights_research_archives",
   /** 当前游戏版本 id */
   gameVersion: "arknights_game_version",
   /** 自选（甄选）干员 */

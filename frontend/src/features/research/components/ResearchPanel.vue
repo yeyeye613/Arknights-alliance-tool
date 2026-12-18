@@ -149,7 +149,7 @@
             >
               <template v-if="name">
                 <img :src="getAvatarUrl(name)" alt="" draggable="false" />
-                <span class="tier">{{ operators[name].tier }}</span><b
+                <span class="tier">{{ baseOperators[name].tier }}</span><b
                   class="price"
                   >{{ purchasePrice(name) }}</b
                 >
@@ -159,7 +159,7 @@
                     }}<b v-if="canPromote(name)" class="meld-label"
                       >可碰</b
                     ></strong
-                  ><small>{{ operators[name].covenants?.join(" · ") }}</small
+                  ><small>{{ baseOperators[name].covenants?.join(" · ") }}</small
                   ><span v-if="money < purchasePrice(name)"
                     >还差 {{ purchasePrice(name) - money }} 资金</span
                   >
@@ -209,8 +209,21 @@
         role="tabpanel"
         :aria-labelledby="`research-tab-${sidebarTab}`"
       >
+        <div v-if="sidebarTab === 'history' || (sidebarTab === 'probability' && replayOdds)" class="odds-inputs timeline-controls">
+          <label>对局记录<select v-model.number="archiveIndex" @change="cutoff = 0">
+            <option :value="-1">当前对局</option>
+            <option v-for="(item, index) in archives" :key="index" :value="index">
+              {{ formatSavedAt(item.savedAt) }} · 第 {{ item.entries.at(-1).round }} 回合
+            </option>
+          </select></label>
+          <label>统计到<select v-model.number="cutoff">
+            <option :value="0">记录末尾（第 {{ lastRound }} 回合）</option>
+            <option v-for="turn in lastRound" :key="turn" :value="turn">第 {{ turn }} 回合（含）</option>
+          </select></label>
+          <button v-if="sidebarTab === 'history' && !archive" type="button" @click="saveCurrentGame">保存策略轴</button>
+        </div>
         <template v-if="sidebarTab === 'history'">
-          <form class="income-form" @submit.prevent="addIncome">
+          <form v-if="!archive" class="income-form" @submit.prevent="addIncome">
             <label for="extra-income">额外收入</label>
             <div>
               <input
@@ -223,11 +236,19 @@
               /><button type="submit">录入</button>
             </div>
           </form>
-          <p class="side-note">
+          <p v-if="!archive" class="side-note">
             自然收入在下回合重置；特质等额外收入在此手动录入。
           </p>
+          <table class="timeline-stats" aria-label="按商店阶数统计">
+            <thead><tr><th>商店</th><th>主动 D（免费）</th><th>自动出牌</th><th>新看干员牌</th></tr></thead>
+            <tbody><tr v-for="tier in timeline.tiers" :key="tier.level">
+              <th>{{ tier.level }} 阶</th><td>{{ tier.paid + tier.free }}（{{ tier.free }}）</td>
+              <td>{{ tier.automatic }}</td><td>{{ tier.shown }}</td>
+            </tr></tbody>
+          </table>
+          <button type="button" @click="replayOdds = true; sidebarTab = 'probability'">按此策略轴计算听牌</button>
           <div class="history">
-            <section v-for="group in historyRounds" :key="group.round">
+            <section v-for="group in timeline.rounds" :key="group.round">
               <h3>第 {{ group.round }} 回合</h3>
               <ol>
                 <li v-for="(entry, index) in group.entries" :key="index">
@@ -236,6 +257,31 @@
               </ol>
             </section>
           </div>
+        </template>
+        <template v-else-if="sidebarTab === 'opening'">
+          <h3>本局开局配置</h3>
+          <p v-if="!selfCandidates.length" class="side-note">可在干员池配置自选干员，再为本局勾选。</p>
+          <p class="side-note">{{ banLocked ? '对局已开始，Ban 位已固定。' : '可随机或手选 Ban 位，也可留空用于研究。' }}</p>
+          <details v-if="selfCandidates.length">
+            <summary>本局自选干员（{{ pickedOperators.length }}/4）</summary>
+            <p class="side-note">从干员池已配置名单中选择，五阶、六阶各最多 2 名。</p>
+            <label v-for="op in selfCandidates" :key="op.name" class="opening-option">
+              <input v-model="pickedOperators" :value="op.name" type="checkbox" :disabled="banLocked || isBannedByCovenants(op.covenants, targetBanState) || (!pickedOperators.includes(op.name) && pickedTierCounts[op.tier] >= 2)">
+              {{ op.name }} · {{ op.tier }} 阶
+            </label>
+          </details>
+          <p class="side-note">开局策略：待实现</p>
+          <div class="ban-controls">
+            <button type="button" :disabled="banLocked" @click="randomizeBans">随机 Ban</button>
+            <span>阵营 {{ banCounts.core }}/{{ BAN_PER_GROUP }} · 盟约 {{ banCounts.additional }}/{{ BAN_PER_GROUP }}</span>
+          </div>
+          <fieldset v-for="group in settlementGroups" :key="group.id" :disabled="banLocked">
+            <legend>{{ group.label }}</legend>
+            <label v-for="name in banCandidates[group.id]" :key="name" class="opening-option">
+              <input v-model="targetBans" :value="name" type="checkbox" :disabled="banCounts[group.id] >= BAN_PER_GROUP && !targetBans.includes(name)">
+              {{ name }}
+            </label>
+          </fieldset>
         </template>
         <template v-else-if="sidebarTab === 'settlement'">
           <div class="group-switch" role="group" aria-label="层数分类">
@@ -314,7 +360,9 @@
         </template>
         <template v-else>
           <h3>听牌概率</h3>
-          <div class="odds-inputs">
+          <label class="opening-option"><input v-model="replayOdds" type="checkbox">从策略轴带入</label>
+          <p v-if="replayOdds" class="side-note">使用所选记录的 Ban 位和主动 D 顺序。队友占池按面板输入固定，历史买卖不代入。</p>
+          <div v-else class="odds-inputs">
             <label
               >商店阶数<select v-model="previewLevel">
                 <option :value="0">跟随当前（{{ level }} 阶）</option>
@@ -332,8 +380,9 @@
                 aria-label="D 几次"
             /></label>
           </div>
-          <div class="ban-controls">
-            <button type="button" @click="randomizeBans">随机 Ban</button>
+          <div v-if="!replayOdds" class="ban-controls">
+            <button type="button" :disabled="banLocked" @click="randomizeBans">随机 Ban</button>
+            <button type="button" @click="sidebarTab = 'opening'">开局配置</button>
             <span>阵营 {{ banCounts.core }}/{{ BAN_PER_GROUP }} · 盟约 {{ banCounts.additional }}/{{ BAN_PER_GROUP }}</span>
           </div>
           <details class="target-picker">
@@ -347,10 +396,10 @@
             <div class="target-filters">
               <FilterViewSwitch v-model="settlementView" />
               <CovenantFilterRow label="阶数" :names="TIERS.slice(0,analysisLevel)" :selected="targetTier" view-mode="text" @toggle="targetTier = targetTier === $event ? '' : $event" />
-              <CovenantFilterRow v-for="group in settlementGroups" :key="group.id" :label="group.label" :names="getCovenantsByGroup(props,group.id)" :selected="targetGroups[group.id]" :banned="targetBans" :view-mode="settlementView" @toggle="toggleTargetGroup(group.id,$event)" />
-              <div class="target-summary" v-if="targetQuery || targetTier || targetGroups.core || targetGroups.additional || targetBans.length">
-                <small>{{ [targetQuery,targetTier,targetGroups.core,targetGroups.additional,...targetBans.map(name=>'Ban '+name)].filter(Boolean).join(' · ') }}</small>
-                <button @click="clearTargetFilters">清除筛选</button>
+              <CovenantFilterRow v-for="group in settlementGroups" :key="group.id" :label="group.label" :names="getCovenantsByGroup(props,group.id)" :selected="targetGroups[group.id]" :banned="oddsBans" :view-mode="settlementView" @toggle="toggleTargetGroup(group.id,$event)" />
+              <div class="target-summary" v-if="targetQuery || targetTier || targetGroups.core || targetGroups.additional || oddsBans.length">
+                <small>{{ [targetQuery,targetTier,targetGroups.core,targetGroups.additional,...oddsBans.map(name=>'Ban '+name)].filter(Boolean).join(' · ') }}</small>
+                <button v-if="targetQuery || targetTier || targetGroups.core || targetGroups.additional" @click="clearTargetFilters">清除筛选</button>
               </div>
             </div>
             <div class="target-matches">
@@ -366,7 +415,7 @@
               <span v-if="!availableTargets.length">无匹配干员</span>
             </div>
           </details>
-          <small v-if="targetBans.length" class="side-note">已 Ban：{{ targetBans.join("、") }}</small>
+          <small v-if="oddsBans.length" class="side-note">已 Ban：{{ oddsBans.join("、") }}</small>
           <div v-for="(name, index) in targets" :key="name" class="listen-row">
             <div>
               <strong>{{ name }}</strong><small
@@ -382,7 +431,7 @@
                 min="0"
                 step="1"
                 :aria-label="name + ' 队友占池'"
-                :value="teammateCopies[name] || 0"
+                :value="oddsCopies[name] || 0"
                 @change="updateTargetCopies(name, $event)"
             /></label>
             <button
@@ -392,11 +441,12 @@
               ×
             </button>
           </div>
-          <small v-if="banCounts.core < BAN_PER_GROUP || banCounts.additional < BAN_PER_GROUP" class="ban-note">
+          <small v-if="!replayOdds && (banCounts.core < BAN_PER_GROUP || banCounts.additional < BAN_PER_GROUP)" class="ban-note">
             Ban 数量不足：阵营还差 {{ Math.max(0, BAN_PER_GROUP - banCounts.core) }} 个，盟约还差 {{ Math.max(0, BAN_PER_GROUP - banCounts.additional) }} 个。概率按当前牌库计算。
           </small>
           <div v-if="odds" class="odds-results" aria-live="polite">
-            <h4>{{ refreshCount }} 刷累计购入</h4>
+            <h4>{{ replayOdds ? timeline.refreshes.length : refreshCount }} 刷累计购入</h4>
+            <small v-if="odds.samples">跨阶或保底变化：{{ odds.samples }} 次模拟估算</small>
             <div class="count-grid">
               <div v-for="k in [1, 3]" :key="k"><span>至少 {{ k }} 张</span><strong>{{ percent(odds.atLeast[k] ?? 0) }}</strong></div>
             </div>
@@ -412,7 +462,9 @@
           </div>
           <p v-else class="side-note">
             {{
-              targets.length
+              replayOdds && !timeline.refreshes.length
+                ? "所选回合内没有主动刷新。"
+                : targets.length
                 ? "D 次数请输入非负整数。"
                 : "选择想听的干员后查看概率。"
             }}
@@ -423,8 +475,8 @@
               <thead><tr><th>阶数</th><th>每位初始</th><th>当前可抽</th></tr></thead>
               <tbody><tr v-for="(copies, i) in tierPool" :key="i"><th>{{ TIERS[i] }}</th><td>{{ TIER_COPIES[i] }} 张</td><td>{{ copies }} 张</td></tr></tbody>
             </table>
-            <p>当前商店牌库 <b>{{ tierPool.reduce((sum, n) => sum + n, 0) }} 张</b>，每刷 {{ SHOP_SLOTS[analysisLevel - 1] }} 栏。已扣除己方和队友持有的副本。</p>
-            <template v-if="odds">
+            <p v-if="!replayOdds">当前商店牌库 <b>{{ tierPool.reduce((sum, n) => sum + n, 0) }} 张</b>，每刷 {{ SHOP_SLOTS[analysisLevel - 1] }} 栏。已扣除己方和队友持有的副本。</p>
+            <template v-if="odds && !replayOdds">
               <p>首刷至少买到一张 = 1 − 整刷都没出目标<br/><b>1 − {{ percent(odds.singleMiss) }} ≈ {{ percent(1 - odds.singleMiss) }}</b></p>
               <p v-if="!miracleActive">本刷有 {{ odds.targetCopies }} 张目标。从 {{ odds.total }} 张中抽 {{ Math.min(SHOP_SLOTS[analysisLevel - 1], odds.total) }} 张，全空概率 = C({{ odds.total - odds.targetCopies }}, {{ Math.min(SHOP_SLOTS[analysisLevel - 1], odds.total) }}) ÷ C({{ odds.total }}, {{ Math.min(SHOP_SLOTS[analysisLevel - 1], odds.total) }})。C 表示组合数。</p>
               <p v-else>奇迹先从本阶 {{ odds.exactTotal }} 张中抽一张（其中目标 {{ odds.exactHits }} 张），再从剩余牌库抽普通栏。本阶无牌时保底栏留空。</p>
@@ -435,9 +487,9 @@
           <details>
             <summary>其他干员占池</summary>
             <p v-if="!operatorNames.length" class="side-note">当前无可录入占池的干员。</p>
-            <form v-else class="teammate-form" @submit.prevent="setTeammateCopies()">
+            <form v-else class="teammate-form" @submit.prevent="updateOtherCopies">
               <label
-                >干员<select v-model="teammateName">
+                >干员<select v-model="oddsTeammateName">
                   <option v-for="name in operatorNames" :key="name">
                     {{ name }}
                   </option>
@@ -445,23 +497,23 @@
               >
               <label
                 >持有副本<input
-                  v-model.number="teammateAmount"
+                  v-model.number="oddsTeammateAmount"
                   type="number"
                   min="0"
-                  :max="maxCopies"
+                  :max="oddsMaxCopies"
                   step="1"
               /></label>
               <button type="submit">更新占池</button>
             </form>
-            <p v-if="teammateName" class="pool-count">
+            <p v-if="oddsTeammateName" class="pool-count">
               公共池余量
               <strong>{{
                 remainingCopies(
-                  operators,
-                  units,
-                  teammateCopies,
-                  teammateName,
-                ) - shop.filter((name) => name === teammateName).length
+                  oddsOperators,
+                  replayOdds ? [] : units,
+                  oddsCopies,
+                  oddsTeammateName,
+                ) - (replayOdds ? 0 : shop.filter((name) => name === oddsTeammateName).length)
               }}</strong>
             </p>
             <ul class="teammate-list">
@@ -470,7 +522,7 @@
                 ><b>×{{ count }}</b
                 ><button
                   :aria-label="`编辑 ${name} 占池`"
-                  @click="teammateName = name"
+                  @click="oddsTeammateName = name"
                 >
                   编辑
                 </button>
@@ -557,7 +609,7 @@
             <img :src="getAvatarUrl(name)" alt="" /><strong
               >{{ name
               }}<b v-if="canPromote(name)" class="meld-label">可碰</b></strong
-            ><small>{{ operators[name].tier }} 阶 · 免费领取</small>
+            ><small>{{ baseOperators[name].tier }} 阶 · 免费领取</small>
           </button>
         </div>
       </section>
@@ -568,11 +620,13 @@
 <script setup>
   import { computed, ref, toRef, watch } from "vue";
   import BattlefieldBoard from "@/features/research/components/BattlefieldBoard.vue";
+  import { useStrategyArchive } from "@/features/research/composables/useStrategyArchive.js";
   import { useSimulation } from "@/features/research/composables/useSimulation.js";
   import {
     remainingCopies,
     shopPool,
     listeningOdds,
+    timelineOdds,
     TIER_COPIES,
     SHOP_SLOTS,
     TIERS,
@@ -584,15 +638,27 @@
   import { getCombinedEquipments } from "@/features/equipment";
 
   const props = defineProps({
+    versionId: { type: String, default: "guicheng" },
+    selfCandidates: { type: Array, default: () => [] },
     operators: { type: Object, required: true },
     equipments: { type: Object, required: true },
     banStrategy: { type: String, default: "core" },
     covenants: { type: Object, default: () => ({}) },
   });
   const targetBans = ref([]);
+  const pickedOperators = ref([]);
+  const pickedTierCounts = computed(() => props.selfCandidates.reduce((counts, op) => {
+    if (pickedOperators.value.includes(op.name)) counts[op.tier] = (counts[op.tier] || 0) + 1;
+    return counts;
+  }, {}));
+  const lockedOperators = ref(null);
+  const baseOperators = computed(() => lockedOperators.value ?? Object.fromEntries([
+    ...Object.entries(props.operators),
+    ...props.selfCandidates.filter(op => pickedOperators.value.includes(op.name)).map(op => [op.name, op]),
+  ]));
   const targetBanState = computed(() => ({banned:targetBans.value, coreCovenants:getCovenantsByGroup(props,"core"), strategy:props.banStrategy}));
   const eligibleOperators = computed(() => Object.fromEntries(
-    Object.entries(props.operators).filter(([, op]) =>
+    Object.entries(baseOperators.value).filter(([, op]) =>
       !isBannedByCovenants(op.covenants || [], targetBanState.value),
     ),
   ));
@@ -642,11 +708,25 @@
     sell,
     nextRound,
   } = useSimulation(
-    toRef(props, "operators"),
+    baseOperators,
     toRef(props, "equipments"),
     toRef(props, "covenants"),
     eligibleOperators,
   );
+  const banLocked = computed(() => history.value.length > 1);
+  watch(banLocked, locked => {
+    if (locked) lockedOperators.value = baseOperators.value;
+  }, { flush: "sync" });
+  const { archives, archiveIndex, archive, cutoff, lastRound, timeline, saveArchive } = useStrategyArchive(props.versionId, history);
+  const formatSavedAt = (date) => new Intl.DateTimeFormat("zh-CN", { dateStyle: "short", timeStyle: "medium" }).format(date);
+  function saveCurrentGame() {
+    const saved = saveArchive({
+      bans: targetBans.value,
+      operators: Object.fromEntries(Object.entries(eligibleOperators.value).map(([name, op]) => [name, { tier: op.tier, covenants: op.covenants }])),
+      teammateCopies: teammateCopies.value,
+    });
+    notify(saved ? "已保存策略轴" : "无法保存策略轴，请检查浏览器存储空间");
+  }
   const equipmentDialog = ref(null);
   const equipmentTargetId = ref(null);
   const equipmentTarget = computed(() =>
@@ -681,42 +761,75 @@
   );
   const sidebarTabs = [
     { id: "history", label: "策略轴" },
+    { id: "opening", label: "开局" },
     { id: "settlement", label: "结算" },
     { id: "probability", label: "听牌概率" },
   ];
   const sidebarTab = ref("history");
-  const operatorNames = computed(() => Object.keys(eligibleOperators.value));
-  const teammateEntries = computed(() =>
-    Object.entries(teammateCopies.value).filter(([, count]) => count > 0),
-  );
+  const replayOdds = ref(false);
+  const oddsBans = computed(() => replayOdds.value && archive.value ? archive.value.bans : targetBans.value);
+  const oddsOperators = computed(() => replayOdds.value && archive.value ? archive.value.operators : eligibleOperators.value);
+  const operatorNames = computed(() => Object.keys(oddsOperators.value));
+  const replayCopies = ref({});
+  watch([replayOdds, archive], () => {
+    replayCopies.value = { ...(archive.value?.teammateCopies ?? teammateCopies.value) };
+  });
+  const oddsCopies = computed(() => replayOdds.value ? replayCopies.value : teammateCopies.value);
+  const teammateEntries = computed(() => Object.entries(oddsCopies.value).filter(([name, count]) => count > 0 && name in oddsOperators.value));
+  const replayTeammateName = ref("");
+  const replayTeammateAmount = ref(0);
+  const oddsTeammateName = computed({
+    get: () => replayOdds.value ? (operatorNames.value.includes(replayTeammateName.value) ? replayTeammateName.value : operatorNames.value[0]) : teammateName.value,
+    set: (name) => { if (replayOdds.value) replayTeammateName.value = name; else teammateName.value = name; },
+  });
+  watch([oddsTeammateName, replayCopies], ([name]) => { replayTeammateAmount.value = replayCopies.value[name] || 0; });
+  const oddsTeammateAmount = computed({
+    get: () => replayOdds.value ? replayTeammateAmount.value : teammateAmount.value,
+    set: (count) => { if (replayOdds.value) replayTeammateAmount.value = count; else teammateAmount.value = count; },
+  });
+  const oddsMaxCopies = computed(() => replayOdds.value && oddsTeammateName.value
+    ? remainingCopies(oddsOperators.value, [], {}, oddsTeammateName.value) : maxCopies.value);
+  function setOddsCopies(name, amount) {
+    if (!replayOdds.value) return setTeammateCopies(name, amount);
+    const max = remainingCopies(oddsOperators.value, [], {}, name);
+    if (!Number.isInteger(amount) || amount < 0 || amount > max) return notify(`队友占池请输入 0～${max} 的整数`);
+    replayCopies.value[name] = amount;
+    if (oddsTeammateName.value === name) replayTeammateAmount.value = amount;
+  }
+  function updateOtherCopies() {
+    setOddsCopies(oddsTeammateName.value, oddsTeammateAmount.value);
+    if (replayOdds.value) replayTeammateAmount.value = oddsCopies.value[oddsTeammateName.value] || 0;
+  }
   const previewLevel = ref(0);
-  const analysisLevel = computed(() => previewLevel.value || level.value);
+  const analysisLevel = computed(() => replayOdds.value
+    ? Math.max(1, ...timeline.value.refreshes.map(draw => draw.level))
+    : previewLevel.value || level.value);
   const refreshCount = ref(1);
   const targets = ref([]);
-  watch(eligibleOperators, allowed => {
+  watch(oddsOperators, allowed => {
     targets.value = targets.value.filter(name => name in allowed);
   });
-  const pool = computed(() =>
-    shopPool(
-      eligibleOperators.value,
-      units.value,
-      teammateCopies.value,
-      analysisLevel.value,
-    ),
-  );
+  const pool = computed(() => shopPool(oddsOperators.value, replayOdds.value ? [] : units.value, oddsCopies.value, analysisLevel.value));
   const targetQuery = ref("");
   const targetTier = ref("");
   const targetGroups = ref({ core: "", additional: "" });
   const BAN_PER_GROUP = 5;
+  const banCandidates = computed(() => Object.fromEntries(settlementGroups.map(({ id }) => [id,
+    getCovenantsByGroup(props, id).filter(name => !["协防干员", "独行", "绝技", "投资人"].includes(name)),
+  ])));
+  watch(targetBanState, (state) => {
+    pickedOperators.value = props.selfCandidates.filter(op => pickedOperators.value.includes(op.name) && !isBannedByCovenants(op.covenants, state)).map(op => op.name);
+  });
   const banCounts = computed(() => {
     const counts = { core: 0, additional: 0 };
     for (const name of targetBans.value) counts[props.covenants[name].group]++;
     return counts;
   });
   function randomizeBans() {
+    if (banLocked.value) return;
     const bans = [];
     for (const { id } of settlementGroups) {
-      const candidates = [...getCovenantsByGroup(props, id)];
+      const candidates = [...banCandidates.value[id]];
       const count = Math.min(BAN_PER_GROUP, candidates.length);
       for (let i = 0; i < count; i++) {
         const index = Math.floor(Math.random() * candidates.length);
@@ -727,7 +840,12 @@
     targetBans.value = bans;
   }
   function toggleTargetGroup(group, name) {
+    if (replayOdds.value || banLocked.value || !banCandidates.value[group].includes(name)) {
+      targetGroups.value[group] = targetGroups.value[group] === name ? "" : name;
+      return;
+    }
     const next = cycleCovenantFilter(targetGroups.value[group], targetBans.value, name);
+    if (next.banned.length > targetBans.value.length && banCounts.value[group] >= BAN_PER_GROUP) return;
     targetGroups.value[group] = next.selected;
     targetBans.value = next.banned;
   }
@@ -735,7 +853,6 @@
     targetQuery.value = "";
     targetTier.value = "";
     targetGroups.value = {core:"", additional:""};
-    targetBans.value = [];
   }
 
   watch(analysisLevel, () => {
@@ -743,10 +860,10 @@
       targetTier.value = "";
   });
   const availableTargets = computed(() =>
-    shopPool(eligibleOperators.value, [], {}, analysisLevel.value)
+    shopPool(oddsOperators.value, [], {}, analysisLevel.value)
       .map((card) => card.name)
       .filter((name) => {
-        const operator = props.operators[name];
+        const operator = oddsOperators.value[name];
         return (
           name.toLowerCase().includes(targetQuery.value.toLowerCase()) &&
           (!targetTier.value || operator.tier === targetTier.value) &&
@@ -764,7 +881,9 @@
     return totals;
   });
   const odds = computed(() =>
-    targets.value.length &&
+    replayOdds.value
+      ? (targets.value.length && timeline.value.refreshes.length ? timelineOdds(pool.value, targets.value, timeline.value.refreshes) : null)
+      : targets.value.length &&
     Number.isSafeInteger(refreshCount.value) &&
     refreshCount.value >= 0
       ? listeningOdds(
@@ -787,18 +906,9 @@
     else targets.value.push(name);
   }
   const settlementView = ref("icon");
-  const historyRounds = computed(() => {
-    const groups = [];
-    for (const entry of history.value) {
-      if (groups.at(-1)?.round !== entry.round)
-        groups.push({ round: entry.round, entries: [] });
-      groups.at(-1).entries.push(entry);
-    }
-    return groups;
-  });
   function updateTargetCopies(name, event) {
-    setTeammateCopies(name, event.target.valueAsNumber);
-    event.target.value = teammateCopies.value[name] || 0;
+    setOddsCopies(name, event.target.valueAsNumber);
+    event.target.value = oddsCopies.value[name] || 0;
   }
   const fieldId = ref("02");
   const settlementGroups = [
@@ -1371,6 +1481,9 @@
     color: #231d11;
     font-size: 11px;
   }
+  .timeline-stats { width: 100%; margin: 0.75rem 0; text-align: center; font-size: 0.85rem; }
+  .timeline-controls button { align-self: end; }
+  .opening-option { display: inline-flex; align-items: center; gap: 0.35rem; margin: 0.25rem 0.55rem 0.25rem 0; }
   .history h3 {
     margin: 10px 0 3px;
     font-size: 13px;

@@ -159,6 +159,73 @@ export function listeningOdds(pool, level, targets, refreshes, miracle) {
   };
 }
 
+// Mixed shop levels change which target tiers are eligible. Reuse the exact
+// solver for uniform runs; simulate mixed runs with a fixed seed for repeatability.
+export function timelineOdds(pool, targets, refreshes) {
+  const { level, miracle } = refreshes[0];
+  if (refreshes.every(draw => draw.level === level && draw.miracle === miracle)) {
+    return listeningOdds(pool.filter(card => card.tier <= level), level, targets, refreshes.length, miracle);
+  }
+  const samples = 20000;
+  let seed = 0x627183a1;
+  const random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x100000000;
+  };
+  // Non-targets of the same tier are interchangeable within a draw.
+  const cards = TIER_COPIES.map((_, i) => ({ tier: i + 1, copies: 0, target: -1 }));
+  for (const card of pool) {
+    const target = targets.indexOf(card.name);
+    if (target < 0) cards[card.tier - 1].copies += card.copies;
+    else cards.push({ ...card, target });
+  }
+  const initial = cards.map(card => card.copies);
+  const countOdds = [], individual = targets.map(() => 0);
+  let all = 0, total = 0;
+  for (let trial = 0; trial < samples; trial++) {
+    const remaining = initial.slice();
+    const working = initial.slice();
+    const hits = targets.map(() => 0);
+    for (const draw of refreshes) {
+      for (let i = 0; i < cards.length; i++) working[i] = remaining[i];
+      for (let slot = 0; slot < SHOP_SLOTS[draw.level - 1]; slot++) {
+        const exact = draw.miracle && slot === 0;
+        let copies = 0;
+        for (let i = 0; i < cards.length; i++) {
+          if (exact ? cards[i].tier === draw.level : cards[i].tier <= draw.level) copies += working[i];
+        }
+        if (!copies) continue;
+        let ticket = Math.floor(random() * copies);
+        for (let i = 0; i < cards.length; i++) {
+          if (exact ? cards[i].tier !== draw.level : cards[i].tier > draw.level) continue;
+          ticket -= working[i];
+          if (ticket >= 0) continue;
+          working[i]--;
+          if (cards[i].target >= 0) {
+            remaining[i]--;
+            hits[cards[i].target]++;
+          }
+          break;
+        }
+      }
+    }
+    const count = hits.reduce((sum, hit, i) => {
+      if (hit) individual[i]++;
+      return sum + hit;
+    }, 0);
+    if (hits.every(Boolean)) all++;
+    total += count;
+    countOdds[count] = (countOdds[count] ?? 0) + 1;
+  }
+  const atLeast = [1];
+  let tail = 0;
+  for (let k = countOdds.length - 1; k >= 1; k--) {
+    tail += countOdds[k] ?? 0;
+    atLeast[k] = tail / samples;
+  }
+  return { atLeast, all: all / samples, individual: individual.map(n => n / samples), expectedCount: total / samples, samples };
+}
+
 export function drawPoolCard(candidates, random = Math.random) {
   const total = candidates.reduce((sum, card) => sum + card.copies, 0);
   if (!total) return null;

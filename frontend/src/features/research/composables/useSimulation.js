@@ -244,12 +244,12 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
     feedbackId.value += 1;
   }
   let transactionEffects = null;
-  function record(action) {
+  function record(action, draw) {
     if (transactionEffects) {
       transactionEffects.set(action, (transactionEffects.get(action) || 0) + 1);
       return;
     }
-    history.value.push({ round: round.value, action });
+    history.value.push({ round: round.value, action, ...(draw && { draw }) });
     notify(action);
   }
   function recordTransaction(action, settle, trade) {
@@ -290,7 +290,7 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
         };
     }
   }
-  function refill(retained = [], retainedEquipment = null) {
+  function refill(source, retained = [], retainedEquipment = null) {
     shop.value = drawShop(
       eligibleOperators.value,
       units.value,
@@ -300,12 +300,17 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
     );
     shopEquipment.value =
       retainedEquipment || drawShopEquipment(equipments.value, level.value);
+    return {
+      source,
+      level: level.value,
+      shown: shop.value.filter((name, index) => name && !retained[index]).length,
+      miracle: miracleActive.value,
+    };
   }
   function shopDescription() {
     return `商店：${shop.value.map((name) => name || "空").join("、")}；装备：${shopEquipment.value || "空"}`;
   }
-  refill();
-  history.value.push({ round: round.value, action: shopDescription() });
+  history.value.push({ round: round.value, draw: refill("opening"), action: shopDescription() });
   function toggleFreeze() {
     frozen.value = !frozen.value;
     record(
@@ -322,12 +327,17 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
     extraIncome.value = 0;
   }
   watch(eligibleOperators, allowed => {
-    shop.value = shop.value.map(name => name && name in allowed ? name : null);
     teammateCopies.value = Object.fromEntries(
       Object.entries(teammateCopies.value).filter(([name]) => name in allowed),
     );
     if (!(teammateName.value in allowed))
       teammateName.value = Object.keys(allowed)[0];
+    if (history.value.length === 1) {
+      const draw = refill("opening");
+      history.value[0] = { round: 1, action: shopDescription(), draw };
+    } else {
+      shop.value = shop.value.map(name => name && name in allowed ? name : null);
+    }
   });
   watch(teammateName, (name) => {
     teammateAmount.value = teammateCopies.value[name] || 0;
@@ -349,7 +359,7 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
       [name]: amount,
     };
     if (teammateName.value === name) teammateAmount.value = amount;
-    record(`已录入队友持有 ${name} ×${amount}`);
+    notify(`已录入队友持有 ${name} ×${amount}`);
   }
   function upgrade() {
     if (level.value === 6) return notify("商店已达到最高等级");
@@ -373,7 +383,7 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
     roundSpent.value += price;
     if (!price) freeRefreshes.value -= 1;
     roundRefreshes.value += 1;
-    refill();
+    const draw = refill(price ? "paid" : "free");
     const bonus = miracleChance.value && Math.random() < miracleChance.value;
     if (bonus) freeRefreshes.value += 1;
     record(
@@ -384,6 +394,7 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
       ]
         .filter(Boolean)
         .join(" ｜ "),
+      draw,
     );
     notify(
       `商店已刷新${miracleActive.value ? " · 本阶保底" : ""}${freeRefreshes.value ? " · 剩余免费刷新 " + freeRefreshes.value + " 次" : ""}`,
@@ -545,12 +556,12 @@ export function useSimulation(operators, equipments, covenants = ref({}), eligib
     settlePhase("start");
     extraIncome.value = 0;
     const wasFrozen = frozen.value;
-    refill(wasFrozen ? shop.value : [], wasFrozen ? shopEquipment.value : null);
+    const draw = refill(wasFrozen ? "frozen" : "round", wasFrozen ? shop.value : [], wasFrozen ? shopEquipment.value : null);
     frozen.value = false;
     record(
       `资金重置为 ${money.value} · ${wasFrozen ? "已保留冻结卡牌并补位，冻结已解除" : "商店已自动刷新"}`,
     );
-    history.value.push({ round: round.value, action: shopDescription() });
+    history.value.push({ round: round.value, action: shopDescription(), draw });
   }
   function equip(id, name) {
     const unit = units.value.find((item) => item.id === id);

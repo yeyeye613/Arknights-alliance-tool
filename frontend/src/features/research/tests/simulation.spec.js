@@ -3,6 +3,7 @@ import {
   drawPromotionReward,
   drawShop,
   listeningOdds,
+  timelineOdds,
   drawShopEquipment,
   incomeForRound,
   operatorPrice,
@@ -192,5 +193,23 @@ describe("规程终极同盟模拟", () => {
       "C",
       "A",
     ]);
+  });
+});
+
+
+describe("策略轴听牌", () => {
+  it("同阶同保底的记录与手动 D 精确结果相同", () => {
+    const pool = [{ name: "A", tier: 1, copies: 2 }, { name: "B", tier: 1, copies: 3 }];
+    const draws = Array.from({ length: 3 }, () => ({ level: 1, miracle: false }));
+    expect(timelineOdds(pool, ["A"], draws)).toEqual(listeningOdds(pool, 1, ["A"], 3, false));
+  });
+
+  it("跨阶计算会先抽低阶、再用保底抽本阶，已购买副本不归池", () => {
+    const pool = [{ name: "A", tier: 1, copies: 1 }, { name: "B", tier: 2, copies: 1 }];
+    const draws = [{ level: 1, miracle: false }, { level: 2, miracle: true }];
+    expect(timelineOdds(pool, ["A", "B"], draws)).toMatchObject({
+      all: 1, individual: [1, 1], atLeast: [1, 1, 1], expectedCount: 2,
+    });
+    expect(timelineOdds(pool, ["A", "B"], [...draws, draws[1]]).expectedCount).toBe(2);
   });
 });
