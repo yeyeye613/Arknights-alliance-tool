@@ -10,7 +10,12 @@ export const upgradeCost = (level, roundsSinceUpgrade) =>
 export const operatorTier = (operators, name) =>
   TIERS.indexOf(operators[name].tier) + 1;
 export const operatorPrice = (operators, name) =>
-  OPERATOR_PRICES[operatorTier(operators, name) - 1];
+  Number(
+    operators[name].traits
+      ?.find((t) => t.description.startsWith("购买价格为"))
+      ?.description.match(/\d+/)?.[0] ??
+      OPERATOR_PRICES[operatorTier(operators, name) - 1],
+  );
 
 const isShopOperator = (name) =>
   name !== "“暴躁铁皮”" && name !== "暴躁铁皮" && name !== "盟约·辅助干员";
@@ -241,7 +246,7 @@ export function drawShop(
   units,
   teammateCopies,
   level,
-  { miracle = false, retained = [] } = {},
+  { miracle = false, retained = [], preferred, preferredCount = Infinity } = {},
   random = Math.random,
 ) {
   const result = Array.from(
@@ -253,8 +258,17 @@ export function drawShop(
     const candidates = exactTier
       ? pool.filter((card) => card.tier === level)
       : pool;
-    const card = drawPoolCard(candidates, random);
+    const priority =
+      preferred &&
+      preferredCount > 0 &&
+      candidates.filter(
+        (card) =>
+          card.copies && operators[card.name].covenants?.includes(preferred),
+      );
+    const card = drawPoolCard(priority?.length ? priority : candidates, random);
     if (!card) return null;
+    if (preferred && operators[card.name].covenants?.includes(preferred))
+      preferredCount--;
     card.copies--;
     return card.name;
   };
@@ -307,7 +321,7 @@ export function recruit(units, name, nextId) {
     return {
       units: [...units, { id: nextId, name, copies: 1 }],
       promoted: false,
-      returnedEquipment: [],
+      removed: [],
     };
   const first = matching.find((unit) => unit.x !== undefined) || matching[0];
   return {
@@ -315,8 +329,6 @@ export function recruit(units, name, nextId) {
       .filter((unit) => !matching.some((matched) => matched.id === unit.id))
       .concat({ ...first, copies: 3 }),
     promoted: true,
-    returnedEquipment: matching
-      .filter((unit) => unit.id !== first.id)
-      .flatMap((unit) => unit.equipments || []),
+    removed: matching.filter((unit) => unit.id !== first.id),
   };
 }

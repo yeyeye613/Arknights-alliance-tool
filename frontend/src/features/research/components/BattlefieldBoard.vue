@@ -2,16 +2,9 @@
   <section class="battlefield">
     <header class="board-heading">
       <h2>
-        部署区 <small>{{ deployed.length }} 人</small>
+        部署区 <small>{{ deployed.length }} 人 / {{ limit }}</small>
       </h2>
-      <label
-        >常规战场
-        <select v-model="field" aria-label="选择战场">
-          <option v-for="id in Object.keys(BATTLEFIELDS)" :key="id" :value="id">
-            #{{ id }}
-          </option>
-        </select></label
-      >
+      <span class="board-field">常规战场 #{{ fieldId }}</span>
       <span class="legend">亮格可部署 · 暗格不可部署</span>
     </header>
     <div class="map-stage" :style="{ '--map-image': `url(${mapUrl})` }">
@@ -29,6 +22,8 @@
                 invalid: drag?.cellId === cell.id && !canPlace(cell, drag.id),
               },
             ]"
+            @dragover.prevent @drop.prevent.stop="drop($event, occupants[cell.id], cell)"
+            :title="unitInfo(occupants[cell.id])"
             :data-cell="cell.id"
             :aria-label="`${cell.x + 1}列${cell.y + 1}行 · ${cell.label}${occupants[cell.id] ? ` · ${occupants[cell.id].name}` : ''}`"
             :aria-pressed="
@@ -72,8 +67,8 @@
           <button
             v-if="occupants[cell.id]"
             class="unit-sell"
-            :aria-label="`出售 ${occupants[cell.id].name}，获得 1 资金`"
-            title="出售，获得 1 资金"
+            :aria-label="`出售 ${occupants[cell.id].name}，获得 ${occupants[cell.id].sellPrice || 1} 资金`"
+            :title="`出售，获得 ${occupants[cell.id].sellPrice || 1} 资金`"
             @pointerdown.stop
             @click.stop="emit('sell', occupants[cell.id].id)"
           >
@@ -110,19 +105,22 @@
       ref="benchElement"
       class="bench"
       :class="{ 'drop-bench': drag?.moved && drag.onBench }"
+      @dragover.prevent @drop.prevent="drop($event)"
       aria-label="整备区"
     >
       <div class="bench-heading">
         <h2>
-          整备区 <small>{{ bench.length }} 人</small>
+          整备区 <small>{{ bench.length }} 人 / 10</small>
         </h2>
         <span>拖回此处可撤下干员</span>
+        <span class="sell-zone" :class="{active:drag?.onSell}">拖到此处出售</span>
       </div>
       <div class="unit-row">
         <div
           v-for="unit in bench"
           :key="unit.id"
-          class="unit"
+          class="unit" :title="unitInfo(unit)"
+          @dragover.prevent @drop.prevent.stop="drop($event, unit)"
           :class="{ selected: selectedId === unit.id }"
         >
           <button
@@ -150,8 +148,8 @@
           </button>
           <button
             class="unit-sell"
-            :aria-label="`出售 ${unit.name}，获得 1 资金`"
-            title="出售，获得 1 资金"
+            :aria-label="`出售 ${unit.name}，获得 ${unit.sellPrice || 1} 资金`"
+            :title="`出售，获得 ${unit.sellPrice || 1} 资金`"
             @pointerdown.stop
             @click.stop="emit('sell', unit.id)"
           >
@@ -182,34 +180,31 @@
 </template>
 
 <script setup>
-  import { computed, onUnmounted, ref, watch } from "vue";
+  import { onMounted, computed, onUnmounted, ref, watch } from "vue";
   import {
-    BATTLEFIELDS,
     deploymentCells,
   } from "@/features/research/domain/battlefields.js";
   import { getAvatarUrl, getEquipmentIconUrl } from "@/shared/lib/assets.js";
 
-  const props = defineProps({ units: { type: Array, required: true } });
+  const props = defineProps({ operators: Object, limit: Number, units: { type: Array, required: true }, fieldId: { type: String, required: true } });
   const emit = defineEmits([
-    "place",
+    "buy", "equip", "place",
     "withdraw",
     "face",
     "sell",
     "equipment",
-    "change-field",
     "notify",
   ]);
   const arrows = ["↑", "→", "↓", "←"],
     directions = ["上", "右", "下", "左"];
-  const field = ref("02"),
-    selectedId = ref(null),
+  const selectedId = ref(null),
     drag = ref(null),
     benchElement = ref(null);
   let suppressClickUntil = 0;
-  const cells = computed(() => deploymentCells(field.value));
+  const cells = computed(() => deploymentCells(props.fieldId));
   const mapUrl = computed(
     () =>
-      `${import.meta.env.BASE_URL}resource/battlefields/field-${field.value}.png`,
+      `${import.meta.env.BASE_URL}resource/battlefields/field-${props.fieldId}.png`,
   );
   const deployed = computed(() =>
     props.units.filter((unit) => unit.x !== undefined),
@@ -231,8 +226,19 @@
   function canPlace(cell, id) {
     return (
       cell.deployable &&
-      (!occupants.value[cell.id] || occupants.value[cell.id].id === id)
+      (!occupants.value[cell.id] || occupants.value[cell.id].id === id || props.units.some(u => u.id === id && u.x !== undefined))
     );
+  }
+  function unitInfo(unit) {
+    if (!unit) return '';
+    const op = props.operators[unit.name];
+    return [unit.name, ...(op.covenants || []), ...(op.traits || []).map(t => unit.copies === 3 && t.upgraded ? t.upgraded : t.description), ...(unit.equipments || [])].join(' · ');
+  }
+  function drop(event, unit, cell) {
+    const shop = event.dataTransfer.getData('application/x-research-shop');
+    const item = event.dataTransfer.getData('application/x-research-item');
+    if (shop && Number.isInteger(+shop)) emit('buy', +shop, cell);
+    else if (item && unit && Number.isInteger(+item)) emit('equip', unit.id, +item);
   }
   function selectUnit(id) {
     if (Date.now() >= suppressClickUntil) selectedId.value = id;
@@ -294,6 +300,7 @@
     if (!current.moved) return;
     const target = document.elementFromPoint(event.clientX, event.clientY);
     current.cellId = target?.closest(".deployment-cell")?.dataset.cell || null;
+    current.onSell = !!target?.closest(".sell-zone");
     current.onBench = benchElement.value.contains(target);
   }
   function cleanupDrag() {
@@ -311,7 +318,8 @@
     if (current.moved) {
       suppressClickUntil = Date.now() + 250;
       const cell = cells.value.find((item) => item.id === current.cellId);
-      if (cell) place(current.id, cell);
+      if (current.onSell) emit("sell", current.id);
+      else if (cell) place(current.id, cell);
       else if (current.onBench && dragUnit.value.x !== undefined)
         emit("withdraw", current.id);
       else emit("notify", "已取消移动，干员保留原位");
@@ -328,11 +336,6 @@
       emit("notify", "已取消移动，干员保留原位");
     }
   }
-  watch(field, () => {
-    cancelDrag();
-    selectedId.value = null;
-    emit("change-field", field.value);
-  });
   watch(
     () => props.units.map((unit) => unit.id),
     (ids) => {
@@ -340,10 +343,16 @@
       if (drag.value && !ids.includes(drag.value.id)) cancelDrag();
     },
   );
-  onUnmounted(cleanupDrag);
+  function deselect(event) {
+    if (event.key === 'Escape') selectedId.value = null;
+  }
+  onMounted(() => window.addEventListener('keydown', deselect));
+  onUnmounted(() => { cleanupDrag(); window.removeEventListener('keydown', deselect); });
 </script>
 
 <style scoped>
+  .bench-heading > .sell-zone { color:#ffcda3; padding:5px 10px; border:1px dashed #bf895d; border-radius:5px; }
+  .sell-zone.active { background:#8b452b; }
   .cell-wrapper {
     position: relative;
     min-width: 0;
@@ -375,7 +384,7 @@
     flex-direction: column;
     gap: 8px;
     flex: 1;
-    min-height: 0;
+    min-height: 320px;
   }
   .board-heading,
   .bench-heading {
@@ -393,7 +402,7 @@
     font-weight: 400;
     margin-left: 5px;
   }
-  .board-heading label {
+  .board-field {
     margin-left: auto;
     display: flex;
     align-items: center;
@@ -542,11 +551,11 @@
   }
   .deployment-cell.selected,
   .unit.selected {
-    outline: 2px solid #79e6d2;
+    outline: 2px solid #ffcf00;
     outline-offset: -2px;
   }
   .deployment-cell.target {
-    outline: 3px solid #79e6d2;
+    outline: 3px solid #ffcf00;
     outline-offset: -3px;
     background: #3b8a7b;
   }
@@ -573,7 +582,7 @@
   }
   .placement-tools button[aria-pressed="true"] {
     background: #355c57;
-    border-color: #79e6d2;
+    border-color: #ffcf00;
     color: #a7ffee;
   }
   .bench {
@@ -581,16 +590,16 @@
     display: flex;
     gap: 10px;
     padding: 6px 8px;
-    border: 1px solid #3b4850;
-    background: #192329;
+    border: 1px solid #383838;
+    background: #1c1c1c;
     border-radius: 6px;
   }
   .bench.drop-bench {
-    border-color: #79e6d2;
+    border-color: #ffcf00;
     background: #223d39;
   }
   .bench-heading {
-    width: 82px;
+    width: 112px;
     flex-direction: column;
     align-items: flex-start;
     justify-content: center;
@@ -619,7 +628,7 @@
     position: relative;
     min-height: 56px;
     padding: 0;
-    background: #25343b;
+    background: #292929;
     border: 0;
     cursor: grab;
     touch-action: none;
@@ -676,8 +685,8 @@
   select {
     font: inherit;
     color: #e5eef4;
-    border: 1px solid #485861;
-    background: #24323b;
+    border: 1px solid #444;
+    background: #292929;
     border-radius: 4px;
     padding: 5px 8px;
     cursor: pointer;
@@ -733,7 +742,8 @@
     }
   }
   @media (min-width: 1025px) and (max-height: 800px) {
-    .battlefield {
+    .map-stage { min-height:128px; padding:6px; }
+    .battlefield { min-height: 265px;
       gap: 6px;
     }
     .unit-row {
@@ -750,8 +760,9 @@
       line-height: 13px;
     }
     .bench-heading {
-      width: 94px;
+      width: 112px;
     }
+    .bench-heading > span:not(.sell-zone) { display:none; }
     .bench-heading > span {
       font-size: 10px;
     }

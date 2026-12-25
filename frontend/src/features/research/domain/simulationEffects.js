@@ -1,22 +1,26 @@
 import {
   computeCovenantStats,
   countBaseCovenants,
+  getSortedCovenants,
 } from "@/features/covenants/domain/covenantStats";
 import { getEffectiveOperatorCovenants } from "@/entities/operator";
 
 const ECONOMIC_COVENANTS = ["远见", "奇迹", "投资人"];
 
-export function simulationCovenants(units, version) {
+export function simulationCovenantStats(units, version) {
   const deployed = units.filter((unit) => unit.x !== undefined);
   const counts = computeCovenantStats(deployed, version).counts;
   const all = countBaseCovenants(units, version);
   for (const name of ECONOMIC_COVENANTS) counts[name] = all[name] || 0;
-  return Object.fromEntries(
+  const present = Object.fromEntries(Object.entries(counts).filter(([name, count]) => count && version.covenants[name]));
+  const ordered = getSortedCovenants(present, version.covenants);
+  const active = Object.fromEntries(
     Object.entries(version.covenants).map(([name, covenant]) => [
       name,
       (counts[name] || 0) >= covenant.activateCount,
     ]),
   );
+  return { active, counts: present, ordered: [...ordered, ...Object.keys(version.covenants).filter(name => !present[name])] };
 }
 
 function traitDescription(unit, trait) {
@@ -34,6 +38,7 @@ export function triggeredTraits(unit, operators) {
       effects.push({
         ...trait,
         trigger: parts[index],
+        grantsFront: parts[0].includes('使身前一格干员获得特质'),
         description: parts[index + 1],
         upgraded: undefined,
       });
@@ -45,6 +50,7 @@ export function triggeredTraits(unit, operators) {
 export function battleTriggerLimit(trait) {
   const amount = /层数\+(\d+)/.exec(trait.description);
   const cap = /每(?:回合|场战斗)至多叠加(\d+)层/.exec(trait.description);
+  if (trait.trigger === "战斗开始时") return 1;
   return amount && cap ? Math.ceil(Number(cap[1]) / Number(amount[1])) : 0;
 }
 
@@ -83,6 +89,15 @@ export function traitLayerChanges(unit, trait, context) {
     // 并列时按当前版本盟约顺序选择，避免同一次效果给多个盟约叠层。
     const name = names.find((name) => (layers[name] || 0) === max);
     if (name) add([name], Number(/层数\+(\d+)/.exec(text)[1]));
+  } else if (text.includes("场上所有干员售出价格")) {
+    const total = deployed.reduce(
+      (sum, current) => sum + (current.sellPrice || 1),
+      0,
+    );
+    add(
+      [...text.matchAll(/【([^】]+)】/g)].map((m) => m[1]),
+      Math.min(total * elite, Number(/至多叠加(\d+)层/.exec(text)[1])),
+    );
   } else if (/使(?:自身.*)?身[前后]一格/.test(text)) {
     const adjacent = adjacentUnit(
       unit,
@@ -151,11 +166,17 @@ export function traitLayerChanges(unit, trait, context) {
     }
   }
   const cap = /每(?:回合|场战斗)至多叠加(\d+)层/.exec(text);
+  const separateCaps = /至多叠加(\d+)层、(\d+)层/.exec(text);
+  const orderedNames = [...text.matchAll(/【([^】]+)】/g)].map((m) => m[1]);
   if (context.battleEvents !== undefined) {
     for (const name of Object.keys(changes))
       changes[name] = Math.min(
         changes[name] * context.battleEvents,
-        Number(cap?.[1] ?? Infinity),
+        Number(
+          separateCaps?.[orderedNames.indexOf(name) + 1] ??
+            cap?.[1] ??
+            Infinity,
+        ),
       );
   }
   return changes;

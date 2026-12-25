@@ -11,7 +11,7 @@
       <component v-for="name in names" :key="name" :is="$slots.control ? 'label' : 'button'"
         :type="$slots.control ? undefined : 'button'"
         :class="[$slots.control ? 'control-item' : viewMode === 'icon' ? 'cov-icon' : 'chip', {active:$slots.control ? activated[name] : selected === name, banned:banned.includes(name)}]"
-         :title="$slots.control ? name + ' · ' + (activated[name] ? '已激活' : '未激活') : name"
+         :title="name"
         :aria-pressed="$slots.control ? undefined : selected === name"
         @mouseenter="emit('hover', name, $event)" @mousemove="emit('hover-move', $event)" @mouseleave="emit('hover-leave')"
         @click="!$slots.control && emit('toggle', name)">

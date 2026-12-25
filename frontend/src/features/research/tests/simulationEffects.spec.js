@@ -10,7 +10,7 @@ import {
 import {
   triggeredTraits,
   traitLayerChanges,
-  simulationCovenants,
+  simulationCovenantStats,
 } from "@/features/research/domain/simulationEffects.js";
 
 const scopes = [];
@@ -149,14 +149,15 @@ describe("运营特质与装备", () => {
   it("投资人按不同干员计数，整备区也生效，获得装备分别触发 1/2/3 次", () => {
     const sim = setup();
     buy(sim, "耶拉");
-    expect(sim.equipmentBag.value).toEqual(["谢拉格不融冰"]);
+    expect(sim.equipmentBag.value).toEqual([{ name: "谢拉格不融冰" }]);
     investors(sim);
     buy(sim, "耶拉");
-    expect(sim.equipmentBag.value).toHaveLength(3);
+    expect(sim.equipmentBag.value).toHaveLength(2);
     sim.investor.value = 100;
     buy(sim, "耶拉");
     // 第三名合并为精锐，每次获得两件，投资人触发三次。
-    expect(sim.equipmentBag.value).toHaveLength(9);
+    expect(sim.equipmentBag.value.filter(item => item.advanced)).toHaveLength(4);
+    expect(sim.equipmentBag.value).toHaveLength(5);
     expect(sim.units.value.filter((unit) => unit.name === "耶拉")).toHaveLength(
       1,
     );
@@ -189,47 +190,34 @@ describe("运营特质与装备", () => {
     expect(sim.equipmentBag.value).toEqual([]);
     sim.rewards.value = [["耶拉"]];
     sim.takeReward("耶拉");
-    expect(sim.equipmentBag.value).toEqual(["谢拉格不融冰"]);
+    expect(sim.equipmentBag.value).toEqual([{ name: "谢拉格不融冰" }]);
   });
 
   it("凯瑟琳按形态候选锤池等概率抽取，终极锤只在精锐奖励出现", () => {
     const sim = setup();
     vi.mocked(Math.random).mockReturnValue(0.999);
     buy(sim, "凯瑟琳");
-    expect(sim.equipmentBag.value[0]).not.toBe("终极维式重锤");
+    expect(sim.equipmentBag.value[0].name).not.toBe("终极维式重锤");
     buy(sim, "凯瑟琳");
     buy(sim, "凯瑟琳");
-    expect(sim.equipmentBag.value.at(-1)).toBe("终极维式重锤");
+    expect(sim.equipmentBag.value.at(-1).name).toBe("终极维式重锤");
   });
 
-  it("穿戴消耗背包实物，限制两槽与同名；卸下、出售和晋升返还装备", () => {
+  it('穿戴中的装备也会进阶回包，晋升保留主干员装备，出售返还品质', () => {
     const sim = setup();
-    buy(sim, "耶拉");
-    buy(sim, "耶拉");
-    const [first, second] = sim.units.value;
-    sim.equip(first.id, "谢拉格不融冰");
-    sim.equip(first.id, "谢拉格不融冰");
-    expect(first.equipments).toEqual(["谢拉格不融冰"]);
-    expect(sim.equipmentBag.value).toEqual(["谢拉格不融冰"]);
-    sim.equipmentBag.value.push("坚守盾牌", "维式重锤");
-    sim.equip(first.id, "坚守盾牌");
-    sim.equip(first.id, "维式重锤");
-    expect(first.equipments).toHaveLength(2);
-    sim.equip(second.id, "谢拉格不融冰");
-    first.x = 1;
-    first.y = 0;
-    buy(sim, "耶拉");
-    const elite = sim.units.value[0];
-    expect(elite.equipments).toEqual(["谢拉格不融冰", "坚守盾牌"]);
-    expect(
-      sim.equipmentBag.value.filter((name) => name === "谢拉格不融冰"),
-    ).toHaveLength(3);
-    sim.unequip(elite.id, 1);
-    expect(sim.equipmentBag.value).toContain("坚守盾牌");
-    sim.sell(elite.id);
-    expect(
-      sim.equipmentBag.value.filter((name) => name === "谢拉格不融冰"),
-    ).toHaveLength(4);
+    buy(sim, '耶拉');
+    const first = sim.units.value[0];
+    sim.equip(first.id, 0);
+    expect(first.equipments).toEqual(['谢拉格不融冰']);
+    buy(sim, '耶拉');
+    expect(first.equipments).toEqual([]);
+    expect(sim.equipmentBag.value).toEqual([{ name:'谢拉格不融冰', advanced:true }]);
+    sim.equip(first.id, 0);
+    first.x = 1; first.y = 0;
+    buy(sim, '耶拉');
+    expect(sim.units.value[0].advanced).toEqual(['谢拉格不融冰']);
+    sim.sell(first.id);
+    expect(sim.equipmentBag.value.filter(item => item.advanced)).toHaveLength(2);
   });
 
   it("多段特质分别结算：黍的获得层数、寒檀的结束和开始阶段", () => {
@@ -334,9 +322,9 @@ describe("运营特质与装备", () => {
       { name: "遥", copies: 1 },
       { name: "耶拉", copies: 1 },
     ];
-    expect(simulationCovenants(units, version)["奇迹"]).toBe(true);
+    expect(simulationCovenantStats(units, version).active["奇迹"]).toBe(true);
     expect(
-      simulationCovenants([...units, { name: "耶拉", copies: 1 }], version)[
+      simulationCovenantStats([...units, { name: "耶拉", copies: 1 }], version).active[
         "谢拉格"
       ],
     ).toBe(false);
@@ -355,4 +343,24 @@ describe("运营特质与装备", () => {
     sim.nextRound();
     expect(sim.miracle.value).toBe(12);
   });
+});
+
+it.each([[1, 7], [3, 14]])('华法琳 %i 副本只给正前方一格的已激活盟约叠层', (copies, amount) => {
+  const sim = setup();
+  sim.units.value = [
+    { id: 1, name: '华法琳', x: 1, y: 1, direction: 0, copies },
+    { id: 2, name: '耶拉', x: 2, y: 1, copies: 1 },
+    { id: 3, name: '遥', copies: 1 },
+  ];
+  expect(sim.battleEffects.value.some(e => e.source === '华法琳')).toBe(false);
+  sim.face(1, 1);
+  const effect = sim.battleEffects.value.find(e => e.source === '华法琳');
+  expect(effect.unit.name).toBe('耶拉');
+  sim.setBattleCount(effect.key, 20);
+  sim.nextRound();
+  expect(sim.miracle.value).toBe(amount);
+  expect(sim.layers.value.谢拉格).toBeUndefined();
+  sim.withdraw(2);
+  sim.nextRound();
+  expect(sim.miracle.value).toBe(amount);
 });

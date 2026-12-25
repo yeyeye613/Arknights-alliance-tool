@@ -14,15 +14,33 @@ export function useStrategyArchive(versionId, history) {
   const lastRound = computed(() => entries.value.at(-1)?.round ?? 1);
   const timeline = computed(() => summarizeTimeline(entries.value, cutoff.value || lastRound.value));
 
-  function saveArchive(context) {
-    const snapshot = JSON.parse(JSON.stringify({ ...context, entries: history.value, savedAt: Date.now() }));
-    const updated = [snapshot, ...archives.value];
+  function persist(updated) {
     if (!writeJSON(key, updated)) return false;
     archives.value = updated;
-    archiveIndex.value = 0;
-    cutoff.value = 0;
     return true;
   }
 
-  return { archives, archiveIndex, archive, cutoff, lastRound, timeline, saveArchive };
+  function openArchive(index) {
+    archiveIndex.value = index;
+    cutoff.value = 0;
+  }
+
+  function saveArchive(snapshot) {
+    if (!persist([{ ...JSON.parse(snapshot), savedAt: Date.now() }, ...archives.value])) return false;
+    if (archiveIndex.value >= 0) archiveIndex.value++;
+    return true;
+  }
+
+  function renameArchive(index, name) {
+    return persist(archives.value.map((item, i) => i === index ? { ...item, name } : item));
+  }
+
+  function deleteArchive(index) {
+    if (!persist(archives.value.filter((_, i) => i !== index))) return false;
+    if (archiveIndex.value === index) openArchive(-1);
+    else if (archiveIndex.value > index) archiveIndex.value--;
+    return true;
+  }
+
+  return { archives, archiveIndex, archive, cutoff, lastRound, timeline, openArchive, saveArchive, renameArchive, deleteArchive };
 }
