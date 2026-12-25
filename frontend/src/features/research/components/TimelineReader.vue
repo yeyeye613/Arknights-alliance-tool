@@ -24,6 +24,7 @@
       </nav>
       <article ref="content">
         <h2>第 {{ current.round }} 回合</h2>
+        <TimelineBoard v-if="current.board" :board="current.board" />
         <section v-if="current.lines.length">
           <p v-for="line in current.lines" :key="line">{{ line }}</p>
         </section>
@@ -37,6 +38,7 @@
   </main>
 </template>
 <script setup>
+  import TimelineBoard from "./TimelineBoard.vue";
   import { computed, ref, shallowRef, onUnmounted, nextTick } from "vue";
   import { decodeReport } from "../domain/reportCodec.js";
   const home = location.pathname;
@@ -47,7 +49,9 @@
   function read() {
     index.value = 0;
     try {
-      report.value = decodeReport(location.hash.slice("#strategy1=".length));
+      report.value = decodeReport(
+        location.hash.replace(/^#(strategy1|s)=/, ""),
+      );
     } catch {
       report.value = null;
     }

@@ -573,16 +573,14 @@ describe("规程对局操作", () => {
     await wrapper.find('[aria-label="朝上"]').trigger("click");
     expect(wrapper.findAll(".history li")).toHaveLength(count);
     await wrapper.find(".next-round").trigger("click");
-    const snapshots = wrapper
-      .findAll(".history li")
-      .filter((row) => row.text().includes("最终站位"));
+    const snapshots = wrapper.findAll('.history details')[0].findAll('canvas');
     expect(snapshots).toHaveLength(1);
     expect(wrapper.findAll(".history summary").map((title) => title.text().split(" · ")[0])).toEqual(
       ["第 1 回合", "第 2 回合"],
     );
     expect(wrapper.findAll(".history details").every(d => d.element.open)).toBe(true);
     expect(wrapper.get(".history").text()).not.toMatch(/整备区 无|装备包 无/);
-    expect(snapshots[0].text()).toContain("A（5,3 ↑）");
+    expect(snapshots[0].attributes('aria-label')).toContain('A 第5列第3行 朝上');
   });
 
   it('恢复冻结商店、回合与资金，继续操作不修改原档', async () => {
@@ -608,7 +606,7 @@ describe("规程对局操作", () => {
     await wrapper.get('.next-round').trigger('click');
     await wrapper.findAll('.timeline-controls select')[1].setValue(1);
     await button(wrapper,'复制复盘链接').trigger('click');
-    const code=wrapper.get('[aria-label="复盘链接"]').element.value.split('#strategy1=')[1];
+    const code=wrapper.get('[aria-label="复盘链接"]').element.value.split('#s=')[1];
     const report=decodeReport(code);
     expect(report.rounds).toHaveLength(1);
     expect(report.rounds[0].lines.join('')).toContain('结算前');

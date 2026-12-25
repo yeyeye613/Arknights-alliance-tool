@@ -1,71 +1,98 @@
-export async function renderReport(report) {
+import { paginate } from "../domain/reportPages.js";
+import { drawBoard } from "./drawBoard.js";
+const width = 1080;
+const maxHeight = 15000;
+const rowHeight = 48;
+const margin = 142;
+function toBlob(canvas, type) {
+  return new Promise((resolve) => canvas.toBlob(resolve, type, 0.94));
+}
+
+export async function renderReport(report, asPdf = false) {
   const canvas = document.createElement("canvas"),
     ctx = canvas.getContext("2d"),
     rows = [];
   function add(text, kind = "body") {
     const font =
-      kind === "heading" ? "bold 38px sans-serif" : "30px sans-serif";
+      kind === "heading" ? "bold 34px sans-serif" : "29px sans-serif";
     ctx.font = font;
     let line = "",
-      width = 0;
+      w = 0;
     for (const ch of text) {
-      const w = ctx.measureText(ch).width;
-      if (width + w > 952 || ch === "\n") {
-        rows.push({ line, font, kind });
+      const size = ctx.measureText(ch).width;
+      if (w + size > 954 || ch === "\n") {
+        rows.push({ line, font, kind, height: rowHeight });
         line = "";
-        width = 0;
+        w = 0;
       }
       if (ch !== "\n") {
         line += ch;
-        width += w;
+        w += size;
       }
     }
-    rows.push({ line, font, kind });
+    rows.push({ line, font, kind, height: rowHeight });
   }
   add(report.title, "heading");
   report.info.forEach((line) => add(line, "info"));
   for (const r of report.rounds) {
     add(`第 ${r.round} 回合   /   ${r.actions.length} 条操作`, "heading");
+    if (r.board) rows.push({ board: r.board, height: 456 });
     r.lines.forEach((line) => add(line, "info"));
     r.actions.forEach((line, i) => add(`${i + 1}.  ${line}`));
   }
-  // 限制单页高度，避免移动端长局导出空图。
-  const pages = [],
-    perPage = 75;
-  for (let i = 0; i < rows.length; i += perPage) {
-    const page = rows.slice(i, i + perPage);
-    canvas.width = 1080;
-    canvas.height = page.length * 52 + 154;
+  const cache = new Map(),
+    buffer = document.createElement("canvas");
+  async function paint(page, height, number) {
+    canvas.width = width;
+    canvas.height = height;
     ctx.fillStyle = "#111b1d";
-    ctx.fillRect(0, 0, 1080, canvas.height);
+    ctx.fillRect(0, 0, width, height);
     ctx.fillStyle = "#8ce6ce";
     ctx.font = "bold 26px sans-serif";
-    ctx.fillText("卫戍协议练功房     /     策略轴", 56, 58);
-    ctx.fillText(
-      `${pages.length + 1}  /  ${Math.ceil(rows.length / perPage)}`,
-      880,
-      58,
-    );
-    page.forEach(({ line, font, kind }, j) => {
-      const y = 94 + j * 52;
-      if (kind === "heading") {
-        ctx.fillStyle = "#24443f";
-        ctx.fillRect(40, y, 1000, 52);
+    ctx.fillText("卫戍协议练功房     /     策略轴", 54, 56);
+    if (number) ctx.fillText(number, 890, 56);
+    let y = 88;
+    for (const row of page) {
+      if (row.board) {
+        await drawBoard(buffer, row.board, cache);
+        ctx.drawImage(buffer, 54, y + 12);
+      } else {
+        if (row.kind === "heading") {
+          ctx.fillStyle = "#24443f";
+          ctx.fillRect(40, y, 1000, row.height);
+        }
+        ctx.font = row.font;
+        ctx.fillStyle =
+          row.kind === "heading"
+            ? "#9fffe1"
+            : row.kind === "info"
+              ? "#b6ceca"
+              : "#f2f6f5";
+        ctx.fillText(row.line, 60, y + 35, 960);
       }
-      ctx.font = font;
-      ctx.fillStyle =
-        kind === "heading"
-          ? "#9fffe1"
-          : kind === "info"
-            ? "#b6ceca"
-            : "#f2f6f5";
-      ctx.fillText(line, 60, y + 38, 960);
-    });
-    const blob = await new Promise((resolve) =>
-      canvas.toBlob(resolve, "image/png"),
-    );
-    if (!blob) throw new Error("图片生成失败");
-    pages.push(blob);
+      y += row.height;
+    }
   }
-  return pages;
+  const height = rows.reduce((sum, row) => sum + row.height, margin);
+  if (!asPdf && height <= maxHeight) {
+    await paint(rows, height);
+    const png = await toBlob(canvas, "image/png");
+    if (png) return png;
+  }
+  // 单张画布过高或浏览器拒绝编码时，整份打包在同一个文件内。
+  const { PDFDocument } = await import("pdf-lib");
+  const doc = await PDFDocument.create();
+  doc.setTitle(report.title);
+  const pageHeight = 2160;
+  const pages = paginate(rows, pageHeight - margin);
+  for (const [i, part] of pages.entries()) {
+    await paint(part, pageHeight, `${i + 1} / ${pages.length}`);
+    const jpeg = await toBlob(canvas, "image/jpeg");
+    if (!jpeg) throw new Error("无法生成 PDF 页面");
+    const image = await doc.embedJpg(await jpeg.arrayBuffer());
+    doc
+      .addPage([540, pageHeight / 2])
+      .drawImage(image, { width: 540, height: pageHeight / 2 });
+  }
+  return new Blob([await doc.save()], { type: "application/pdf" });
 }

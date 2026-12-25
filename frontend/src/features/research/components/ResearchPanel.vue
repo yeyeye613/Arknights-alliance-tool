@@ -345,11 +345,12 @@
             <p class="guide" v-if="!archive && round === 1">操作自动记录。点击回合标题可收起，保存后可在「存档管理」中复盘。</p>
             <div ref="historyPanel" class="history" :key="archiveIndex">
               <details v-for="(group, i) in timeline.rounds" :key="group.round" open>
-                <summary>第 {{ group.round }} 回合 · {{ group.entries.length }} 条操作</summary>
+                <summary>第 {{ group.round }} 回合 · {{ report.rounds[i].actions.length }} 条操作</summary>
 
                 <ol>
-                  <li v-for="(entry, index) in group.entries" :key="index">{{ entry.action }}</li>
+                  <li v-for="(action, index) in report.rounds[i].actions" :key="index">{{ action }}</li>
                 </ol>
+                <TimelineBoard v-if="report.rounds[i].board" :board="report.rounds[i].board" />
                 <div v-if="report.rounds[i].lines.length" class="round-state"><p v-for="line in report.rounds[i].lines" :key="line">{{ line }}</p></div>
               </details>
             </div>
@@ -765,6 +766,7 @@
 </template>
 
 <script setup>
+  import TimelineBoard from './TimelineBoard.vue';
   import { computed, ref, toRef, watch, onMounted, onUnmounted } from "vue";
   import { BAG_LIMIT, itemEffect } from '@/features/research/domain/simulationItems.js';
   import BattlefieldBoard from "@/features/research/components/BattlefieldBoard.vue";

@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "pako": "^2.1.0",
+    "pdf-lib": "^1.17.1",
     "vue": "^3.5.30",
     "vue-draggable-plus": "^0.6.1"
   },

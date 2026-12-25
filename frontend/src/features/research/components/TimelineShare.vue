@@ -1,8 +1,11 @@
 <template>
   <div class="share">
     <button type="button" @click="copy">复制复盘链接</button>
-    <button type="button" :disabled="busy" @click="images">
-      {{ busy ? "生成中…" : "生成分享图片" }}
+    <button type="button" :disabled="busy" @click="images(false)">
+      {{ busy ? "生成中…" : "生成长图" }}
+    </button>
+    <button type="button" :disabled="busy" @click="images(true)">
+      生成 PDF
     </button>
     <p role="status" v-if="status">{{ status }}</p>
     <textarea
@@ -12,17 +15,13 @@
       :value="fallback"
       @focus="$event.target.select()"
     />
-    <template v-if="pages.length"
-      ><button type="button" @click="clear">收起图片</button>
-      <a
-        v-for="(url, i) in pages"
-        :key="url"
-        :href="url"
-        :download="`策略轴-${i + 1}.png`"
-        >下载第 {{ i + 1 }} / {{ pages.length }} 页<img
-          :src="url"
-          alt="策略轴预览" /></a
-    ></template>
+    <template v-if="url">
+      <a :href="url" :download="`策略轴.${extension}`"
+        >下载完整{{ extension === "png" ? "长图" : "PDF"
+        }}<img v-if="extension === 'png'" :src="url" alt="策略轴长图预览"
+      /></a>
+      <button type="button" @click="clear">收起</button>
+    </template>
   </div>
 </template>
 <script setup>
@@ -30,15 +29,16 @@
   import { encodeReport } from "../domain/reportCodec.js";
   import { renderReport } from "../infrastructure/reportImage.js";
   const props = defineProps({ report: { type: Object, required: true } });
-  const pages = ref([]),
+  const url = ref(""),
+    extension = ref(""),
     busy = ref(false),
     status = ref(""),
     fallback = ref("");
   let generation = 0;
   function clear() {
     generation++;
-    pages.value.forEach((url) => URL.revokeObjectURL(url));
-    pages.value = [];
+    if (url.value) URL.revokeObjectURL(url.value);
+    url.value = "";
     status.value = "";
     fallback.value = "";
   }
@@ -49,7 +49,7 @@
     const id = generation;
     let url;
     try {
-      url = `${location.origin}${location.pathname}?replay=1#strategy1=${encodeReport(props.report)}`;
+      url = `${location.origin}${location.pathname}?r#s=${encodeReport(props.report)}`;
     } catch (error) {
       status.value = error.message;
       return;
@@ -67,19 +67,25 @@
       }
     }
   }
-  async function images() {
+  async function images(asPdf) {
     clear();
     busy.value = true;
     const id = generation;
     try {
-      const blobs = await renderReport(props.report);
+      const blob = await renderReport(props.report, asPdf);
       if (id === generation) {
-        pages.value = blobs.map((blob) => URL.createObjectURL(blob));
-        status.value = "点击下载或长按图片保存。";
+        url.value = URL.createObjectURL(blob);
+        extension.value = blob.type === "image/png" ? "png" : "pdf";
+        status.value =
+          extension.value === "png"
+            ? "点击下载或长按图片保存。"
+            : asPdf
+              ? "全部回合已合并为一个 PDF。"
+              : "长图超出画布容量，已合并为一个 PDF。";
       }
     } catch {
       if (id === generation)
-        status.value = "图片生成失败，请缩小统计范围后重试。";
+        status.value = "导出失败，请检查网络和浏览器可用内存。";
     } finally {
       busy.value = false;
     }

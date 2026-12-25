@@ -15,7 +15,7 @@
 
 八个 feature：`game-version` → `equipment` → `covenants` → `roster` → `formation`，加 `library`、`sharing`、`research`。前者是允许的依赖方向，无环。`research` 的商店规则在 `domain/simulation.js`，特质触发段、盟约激活与叠层计算在 `domain/simulationEffects.js`，道具候选与进阶判定在 `domain/simulationItems.js`，常规战场地形在 `domain/battlefields.js`；`useSimulation` 管理运营状态，复用装备装配规则与盟约计数规则。`ResearchWorkspace.vue` 通过重建会话重置本局；`ResearchPanel.vue` 组合战前流程、操作区和研究侧栏，`BattlefieldBoard.vue` 处理格位选择和拖放。`useStrategyArchive` 按版本把策略轴快照写入浏览器存储；未结束的对局附带 schema 1 续玩状态，按字段名保存模拟状态和撤销后尚未重用的随机数。恢复时重建会话，清空撤销与重做栈，旧档和终局仅供复盘。
 
-`nextRound` 在清除溢出和结算前把快照附到最终站位记录，进行中的回合使用即时快照。`makeReport` 按统计截止回合生成展示文本，供 PNG 和只读页共用。`#strategy1=` 后为 UTF-8 JSON 经 deflate、无填充 Base64URL 编码的复盘内容，编码上限 32000 字符，解压上限 512 KiB，不含续玩状态或队友占池配置。
+`nextRound` 在清除溢出和结算前把快照附到最终站位记录，进行中的回合使用即时快照。`makeReport` 按统计截止回合生成摘要和站位，供只读页、PNG 和 PDF 共用。`?r#s=` 按回合保存摘要和站位的变化项与当回合操作。站位按行优先的格号乘 4 加朝向编码。名称与常用短语使用只追加码表，随后经 UTF-8、deflate 和无填充 Base64URL 编码。兼容旧 `#strategy1=` 文字链接，编码上限 32000 字符，解压上限 512 KiB，不含续玩状态或队友占池配置。
 
 ### 对局模拟
 

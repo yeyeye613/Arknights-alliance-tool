@@ -1,3 +1,5 @@
+import { paginate } from "../domain/reportPages.js";
+import pako from "pako";
 import { it, expect, vi, afterEach } from "vitest";
 import { mount } from "@vue/test-utils";
 import TimelineReader from "../components/TimelineReader.vue";
@@ -40,7 +42,7 @@ it("限制链接长度与数据结构", () => {
   );
   expect(() => decodeReport(encodeReport({ ...report, rounds: [] }))).toThrow();
 });
-it("长图按高度分页并保留末条操作", async () => {
+it("超过原分页高度仍导出一张长图并保留末条操作", async () => {
   const fillText = vi.fn();
   vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
     measureText: () => ({ width: 30 }),
@@ -49,15 +51,52 @@ it("长图按高度分页并保留末条操作", async () => {
   });
   vi.spyOn(HTMLCanvasElement.prototype, "toBlob").mockImplementation(
     function (done, type) {
-      expect(this.height).toBeLessThan(4096);
+      expect(this.height).toBeGreaterThan(4096);
       done(new Blob([], { type }));
     },
   );
-  const pages = await renderReport({
+  const image = await renderReport({
     ...report,
     rounds: [{ round: 1, lines: [], actions: Array(80).fill("刷新") }],
   });
-  expect(pages).toHaveLength(2);
-  expect(pages[0].type).toBe("image/png");
+  expect(image.type).toBe("image/png");
   expect(fillText.mock.calls.at(-1)[0]).toContain("80.  刷新");
+});
+
+it("跨回合复用站位和摘要，保留撤回、换向、非中文备注", () => {
+  const board = {
+    field: "02",
+    units: [
+      ["能天使", 5, 1],
+      ["阿米娅", 12, 0],
+    ],
+  };
+  const sample = {
+    ...report,
+    title: "测试 Ā Ω 🙂",
+    rounds: [board, board, { ...board, units: [["能天使", 6, 1]] }].map(
+      (b, i) => ({
+        board: b,
+        lines: ["商店  能天使", "整备区 阿米娅"],
+        actions: ["商店：能天使、阿米娅；装备：盾牌"],
+        round: i + 1,
+      }),
+    ),
+  };
+  expect(decodeReport(encodeReport(sample))).toEqual(sample);
+});
+
+it("保留旧版文字链接", () => {
+  const code = btoa(
+    String.fromCharCode(...pako.deflate(JSON.stringify(report))),
+  )
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  expect(decodeReport(code)).toEqual(report);
+});
+it("分页优先保留完整回合，过长回合可跨页", () => {
+  const round = [{ kind: "heading", height: 1 }, { height: 4 }, { height: 3 }];
+  expect(paginate([...round, ...round], 14)).toEqual([round, round]);
+  expect(paginate(round, 6)).toEqual([round.slice(0, 2), round.slice(2)]);
 });

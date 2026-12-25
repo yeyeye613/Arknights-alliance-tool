@@ -4,11 +4,7 @@ function describeUnit(unit) {
   const gear = unit.equipments
     ?.map((name) => name + (unit.advanced?.includes(name) ? "⁺" : ""))
     .join("/");
-  const pos =
-    unit.x === undefined
-      ? ""
-      : `(${unit.x + 1},${unit.y + 1}${"↑→↓←"[unit.direction ?? 1]})`;
-  return `${unit.name}${unit.copies === 3 ? "★" : ""}${pos}${gear ? `[${gear}]` : ""}`;
+  return `${unit.name}${unit.copies === 3 ? "★" : ""}${gear ? `[${gear}]` : ""}`;
 }
 function snapshotLines(s, live) {
   const list = (values) => values.join("、") || "无";
@@ -26,7 +22,7 @@ function snapshotLines(s, live) {
     `装备包 ${list(s.bag.map((i) => i.name + (i.advanced ? "⁺" : "") + (i.balance ? `(${i.balance})` : "")))}`,
     `层数 ${counts(s.layers)}`,
     `商店${s.frozen ? "（冻结）" : ""} ${s.shop.map((n) => n || "空").join("、")} ｜ ${s.shopEquipment || "空"}`,
-  ].filter(line => !line.endsWith(" 无"));
+  ].filter((line) => !line.endsWith(" 无"));
 }
 // 分享只包含展示文本，不携带本地续玩状态或概率面板参数。
 export function makeReport(versionId, timeline, source) {
@@ -38,7 +34,20 @@ export function makeReport(versionId, timeline, source) {
     return {
       round,
       lines: snapshot ? snapshotLines(snapshot, live) : [],
-      actions: entries.map((e) => e.action),
+      ...(snapshot &&
+        source.fieldId && {
+          board: {
+            field: source.fieldId,
+            units: snapshot.units
+              .filter((u) => u.x !== undefined)
+              .map((u) => [
+                u.name,
+                (u.y * 9 + u.x) * 4 + (u.direction ?? 1),
+                Number(u.copies === 3),
+              ]),
+          },
+        }),
+      actions: entries.filter((e) => !e.snapshot).map((e) => e.action),
     };
   });
   const shown = timeline.tiers.reduce((total, t) => total + t.shown, 0);
